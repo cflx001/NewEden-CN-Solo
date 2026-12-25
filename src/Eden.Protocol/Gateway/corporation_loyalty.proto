@@ -1,0 +1,11 @@
+syntax = "proto3";
+package eve_public.corporation.loyalty;
+option csharp_namespace = "Eden.Protocol.Gateway.Corporation.Loyalty";
+
+import "corporation.proto";
+
+// Build 3662168 eve_public/corporation/loyalty.proto.
+message Points {
+  uint64 amount = 1;
+  .eve_public.corporation.Identifier associated_corporation = 2;
+}

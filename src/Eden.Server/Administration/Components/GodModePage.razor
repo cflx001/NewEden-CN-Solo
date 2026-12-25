@@ -1,0 +1,783 @@
+@page "/gm"
+@attribute [Authorize(Policy = AdministratorAccounts.Policy)]
+@using Eden.Gameplay.Docking
+@inject AdministrationOperations Operations
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>上帝模式 · Eden</PageTitle>
+
+<div data-no-zh>
+<div class="settings-hero">
+    <div>
+        <h1>上帝模式</h1>
+        <p class="muted">
+            单机专属管理面板：直接召唤舰船/物品、发放自由技能点与技能、调整 ISK / LP、开启游戏内 / 指令及快捷传送。
+        </p>
+    </div>
+    <div class="toolbar">
+        <span class="badge" title="@Operations.ChineseLoadError">
+            @(Operations.ChineseNamesLoaded
+                ? $"官方中文词库已就绪（{Operations.ChineseMessageCount:N0} 条）"
+                : Operations.ChineseLoadError is { Length: > 0 } err
+                    ? $"未检测到中文包（{err}）"
+                    : "未检测到中文包（当前使用英文检索）")
+        </span>
+        <button type="button" class="secondary" @onclick="RefreshPilots" disabled="@Busy">刷新状态</button>
+    </div>
+</div>
+
+@if (Error is not null)
+{
+    <p class="error" role="alert">@Error</p>
+}
+@if (Message is not null)
+{
+    <p class="notice" role="status">@Message</p>
+}
+
+@if (Pilots.Count == 0)
+{
+    <section class="card">
+        <p class="muted">当前存档中还没有已创建的玩家角色。请先登录游戏创建角色，然后点击右上角「刷新状态」。</p>
+    </section>
+}
+else
+{
+    <section class="card">
+        <h2>玩家角色总览</h2>
+        <div class="toolbar">
+            <label>
+                选择操作角色
+                <select @bind="SelectedPilotId" @bind:after="OnPilotChanged">
+                    @foreach (var p in Pilots)
+                    {
+                        <option value="@p.PilotId">@p.PilotName（账号：@p.AccountName · @(p.IsOnline ? "在线" : "离线")）</option>
+                    }
+                </select>
+            </label>
+        </div>
+        @if (CurrentPilot is { } pilot)
+        {
+            <dl class="readings">
+                <div><dt>在线状态</dt><dd>@(pilot.IsOnline ? "● 在线" : "○ 离线")</dd></div>
+                <div><dt>所在位置</dt><dd>@pilot.LocationName @if (pilot.RegionName.Length > 0) { <span class="muted">（@pilot.RegionName）</span> }</dd></div>
+                <div><dt>当前舰船</dt><dd>@pilot.ActiveShipTypeName @if (!string.IsNullOrWhiteSpace(pilot.ActiveShipName)) { <span class="muted">· @pilot.ActiveShipName</span> }</dd></div>
+                <div><dt>钱包余额</dt><dd>@pilot.WalletIsk.ToString("N2") ISK</dd></div>
+                <div><dt>未分配技能点</dt><dd>@pilot.FreeSkillPoints.ToString("N0") SP</dd></div>
+                <div><dt>克隆等级</dt><dd>@(pilot.CloneGrade == AccountCloneGrade.Omega ? "永久欧米伽" : "阿尔法")</dd></div>
+                <div><dt>游戏内 / GM 指令</dt><dd>@(pilot.IsDeveloper ? "已开启" : "未开启")</dd></div>
+            </dl>
+            @if (pilot.LoyaltyBalances.Count > 0)
+            {
+                <p class="muted">
+                    已有忠诚点（LP）：@string.Join(" · ", pilot.LoyaltyBalances.Select(lp => $"{lp.Name} {lp.Points:N0}"))
+                </p>
+            }
+        }
+    </section>
+
+    <section class="card">
+        <h2>1. 召唤舰船与物品</h2>
+        <p class="muted">
+            不用背名字：可像逛游戏市场一样逐级点选分类，也支持<strong>国服俗称</strong>（如：毒蜥、小马、大鱼、海乌鸦、微曲、跳刀、全抗、损控、条采等）、国际服中文、英文及 TypeID 搜索。
+            「发至礼品队列」无需停站，在线也可随时在左下角领取；「发至机库」需角色当前停靠空间站。
+        </p>
+        <div class="toolbar">
+            <button type="button" class="@(BrowseMode == "market" ? "" : "secondary")" disabled="@Busy" @onclick='() => SwitchBrowseMode("market")'>市场目录浏览</button>
+            <button type="button" class="@(BrowseMode == "catalog" ? "" : "secondary")" disabled="@Busy" @onclick='() => SwitchBrowseMode("catalog")'>全目录分类浏览（含特殊船）</button>
+            <label style="display:flex;align-items:center;margin:0 0 0 auto;white-space:nowrap;">
+                <input type="checkbox" @bind="IncludeUnpublished" @bind:after="OnIncludeUnpublishedChanged" /> 显示未发布 / 特殊 / NPC 物品
+            </label>
+        </div>
+
+        @if (BrowseMode == "market")
+        {
+            <div class="toolbar" style="gap:6px;margin:10px 0;">
+                <span class="muted">市场位置：</span>
+                <button type="button" class="secondary" style="padding:4px 10px;font-size:13px;" disabled="@Busy" @onclick="() => SelectMarketGroup(null)">全部市场</button>
+                @foreach (var node in MarketBrowse.Breadcrumb)
+                {
+                    <span class="muted">&gt;</span>
+                    <button type="button" class="secondary" style="padding:4px 10px;font-size:13px;" disabled="@Busy" @onclick="() => SelectMarketGroup(node.Id)">@node.Name</button>
+                }
+            </div>
+            @if (MarketBrowse.Children.Count > 0)
+            {
+                <div class="toolbar" style="gap:6px;margin:8px 0 14px;">
+                    @foreach (var child in MarketBrowse.Children)
+                    {
+                        <button type="button" class="secondary" style="padding:6px 11px;font-size:13px;" disabled="@Busy" @onclick="() => SelectMarketGroup(child.Id)">
+                            @child.Name <span class="muted">(@child.ItemCount)</span>
+                        </button>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            <div class="toolbar">
+                <label style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">
+                    大类
+                    <select style="width:140px;margin:0;" @bind="ItemCategory" @bind:after="OnCategoryChanged">
+                        <option value="all">全部分类</option>
+                        <option value="ship">舰船</option>
+                        <option value="module">装备</option>
+                        <option value="charge">弹药/晶体</option>
+                        <option value="drone">无人机</option>
+                        <option value="blueprint">蓝图</option>
+                        <option value="skill">技能书</option>
+                        <option value="implant">植入体</option>
+                        <option value="structure">建筑</option>
+                        <option value="entity">NPC 舰船/实体（需勾选特殊物品）</option>
+                        <option value="other">其他</option>
+                    </select>
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">
+                    细分分组
+                    <select style="min-width:190px;margin:0;" @bind="SelectedGroupId" @bind:after="OnFilterChanged">
+                        <option value="0">全部细分分组</option>
+                        @foreach (var grp in GroupOptions)
+                        {
+                            <option value="@grp.GroupId">@grp.Name (@grp.ItemCount)</option>
+                        }
+                    </select>
+                </label>
+            </div>
+        }
+
+        <div class="toolbar">
+            <input style="min-width: 280px;flex:1;" placeholder="支持中文 / 英文 / TypeID / 国服俗称（如：毒蜥、小马、大鱼、微曲、跳刀、全抗）" @bind="ItemQuery" @bind:event="oninput" @onkeyup="OnItemSearchKeyUp" />
+            <label style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">
+                品质
+                <select style="min-width:130px;margin:0;" @bind="SelectedMetaGroupId" @bind:after="OnFilterChanged">
+                    <option value="0">全部品质</option>
+                    @foreach (var mg in MetaGroups)
+                    {
+                        <option value="@mg.Id">@mg.Name</option>
+                    }
+                </select>
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">
+                数量
+                <input type="number" min="1" max="1000000000" style="width:95px;margin:0;" @bind="ItemQuantity" />
+            </label>
+            <button type="button" @onclick="() => LoadItems(0)" disabled="@Busy">搜索</button>
+            <button type="button" class="secondary" @onclick="ClearItemFilters" disabled="@Busy">清空条件</button>
+        </div>
+
+        @if (ItemPage is not null)
+        {
+            <p class="muted" style="margin:6px 0;">
+                共 <strong>@ItemPage.TotalCount.ToString("N0")</strong> 件匹配物品
+                @if (ItemPage.TotalCount > 0)
+                {
+                    <span> · 第 @(ItemPage.Page + 1) / @TotalItemPages 页</span>
+                }
+            </p>
+            @if (ItemPage.Items.Count > 0)
+            {
+                <div class="scroll">
+                    <table>
+                        <thead>
+                            <tr><th>TypeID</th><th>中文名 / 官方简介</th><th>英文名</th><th>品质</th><th>分类 / 市场路径</th><th>操作</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in ItemPage.Items)
+                            {
+                                <tr>
+                                    <td><code>@item.TypeId</code></td>
+                                    <td>
+                                        <strong>@(item.ChineseName.Length > 0 ? item.ChineseName : "—")</strong>
+                                        @if (!item.Published) { <span class="badge" style="padding:2px 7px;font-size:11px;margin-left:4px;">特殊</span> }
+                                        @if (item.Description.Length > 0)
+                                        {
+                                            <details style="margin:4px 0 0;">
+                                                <summary style="font-size:12px;">简介与加成</summary>
+                                                <p class="muted" style="white-space:pre-line;font-size:12px;max-width:420px;margin:4px 0 0;">@item.Description</p>
+                                            </details>
+                                        }
+                                    </td>
+                                    <td>@item.EnglishName</td>
+                                    <td>@(item.MetaGroupName.Length > 0 ? item.MetaGroupName : "—")</td>
+                                    <td>
+                                        <div>@item.CategoryName · @item.GroupName</div>
+                                        @if (item.MarketPath.Length > 0) { <small class="muted">@item.MarketPath</small> }
+                                    </td>
+                                    <td>
+                                        <div class="toolbar" style="margin:0;gap:6px;">
+                                            <button type="button" disabled="@(Busy || !item.CanSpawnPhysical || CurrentPilot?.Docked != true)" @onclick='() => GrantItem(item.TypeId, "hangar")'>发至机库</button>
+                                            <button type="button" class="secondary" disabled="@(Busy || !item.CanRedeem)" title="@(item.CanRedeem ? "无需停站，发至左下角礼品兑换" : "此类物品不支持礼品队列，请停站后发至机库")" @onclick='() => GrantItem(item.TypeId, "redeem")'>发至礼品队列</button>
+                                            @if (item.CanAssembleSpecialShip)
+                                            {
+                                                <button type="button" class="secondary" disabled="@(Busy || CurrentPilot?.Docked != true)" title="直接组装到当前停靠机库，自动绕过白名单、隐藏技能与超旗限制" @onclick="() => SpawnSpecialShip(item.TypeId)">直接组装（无视限制）</button>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (ItemPage.TotalCount > ItemPage.PageSize)
+                {
+                    <div class="toolbar">
+                        <button type="button" class="secondary" disabled="@(Busy || ItemPage.Page == 0)" @onclick="() => LoadItems(ItemPage.Page - 1)">上一页</button>
+                        <span class="muted">第 @(ItemPage.Page + 1) / @TotalItemPages 页</span>
+                        <button type="button" class="secondary" disabled="@(Busy || ItemPage.Page + 1 >= TotalItemPages)" @onclick="() => LoadItems(ItemPage.Page + 1)">下一页</button>
+                    </div>
+                }
+            }
+            else
+            {
+                <p class="muted">当前条件下没有匹配的物品。可以切换目录、清空关键词，或勾选「显示未发布 / 特殊 / NPC 物品」后再试。</p>
+            }
+        }
+    </section>
+
+    <section class="card">
+        <h2>2. 自由技能点（SP）与技能管理</h2>
+        <div class="grid">
+            <div>
+                <h3>发放未分配技能点</h3>
+                <p class="muted">发放后可在游戏内技能面板自由加点。</p>
+                <div class="toolbar">
+                    <button type="button" disabled="@Busy" @onclick="() => GrantSp(1_000_000)">+ 100 万 SP</button>
+                    <button type="button" disabled="@Busy" @onclick="() => GrantSp(10_000_000)">+ 1,000 万 SP</button>
+                    <button type="button" disabled="@Busy" @onclick="() => GrantSp(100_000_000)">+ 1 亿 SP</button>
+                </div>
+                <div class="toolbar">
+                    <input type="number" min="1" max="500000000" @bind="CustomSp" />
+                    <button type="button" class="secondary" disabled="@Busy" @onclick="() => GrantSp(CustomSp)">发放自定义 SP</button>
+                </div>
+            </div>
+            <div>
+                <h3>快捷技能操作</h3>
+                <p class="muted">「全部原版技能 5 级」操作范围较大，请点击确认后再执行。</p>
+                <div class="toolbar">
+                    @if (!ConfirmAllSkills5)
+                    {
+                        <button type="button" disabled="@Busy" @onclick="() => ConfirmAllSkills5 = true">一键全原版技能 5 级</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="danger" disabled="@Busy" @onclick='() => ManageSkills("all5", null, 5)'>确认设为全 5 级</button>
+                        <button type="button" class="secondary" @onclick="() => ConfirmAllSkills5 = false">取消</button>
+                    }
+                    <button type="button" class="secondary" disabled="@Busy" @onclick='() => ManageSkills("starter", null, 0)'>恢复种族初始技能</button>
+                </div>
+            </div>
+        </div>
+        <h3>单个技能精准调整</h3>
+        <div class="toolbar">
+            <input style="min-width: 240px;" placeholder="搜索技能（中/英/ID）" @bind="SkillQuery" @bind:event="oninput" @onkeyup="OnSkillSearchKeyUp" />
+            <label style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">
+                目标等级
+                <select style="width:90px;margin:0;" @bind="TargetSkillLevel">
+                    @for (int lv = 0; lv <= 5; lv++)
+                    {
+                        <option value="@lv">@lv 级</option>
+                    }
+                </select>
+            </label>
+            <button type="button" disabled="@Busy" @onclick="SearchSkills">搜索技能</button>
+        </div>
+        @if (SkillResults.Count > 0)
+        {
+            <div class="scroll">
+                <table>
+                    <thead><tr><th>TypeID</th><th>中文名</th><th>英文名</th><th>操作</th></tr></thead>
+                    <tbody>
+                        @foreach (var sk in SkillResults)
+                        {
+                            <tr>
+                                <td><code>@sk.TypeId</code></td>
+                                <td><strong>@(sk.ChineseName.Length > 0 ? sk.ChineseName : "—")</strong></td>
+                                <td>@sk.EnglishName</td>
+                                <td>
+                                    <div class="toolbar" style="margin:0;gap:6px;">
+                                        <button type="button" disabled="@Busy" @onclick='() => ManageSkills("single", sk.TypeId, TargetSkillLevel)'>设为 @TargetSkillLevel 级</button>
+                                        <button type="button" class="secondary" disabled="@Busy" @onclick='() => ManageSkills("remove", sk.TypeId, 0)'>移除</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <div class="grid">
+        <section class="card">
+            <h2>3. 钱包 ISK</h2>
+            <div class="toolbar">
+                <button type="button" disabled="@Busy" @onclick="() => AdjustIsk(1_000_000_000m, false)">+ 10 亿 ISK</button>
+                <button type="button" disabled="@Busy" @onclick="() => AdjustIsk(100_000_000_000m, false)">+ 1,000 亿 ISK</button>
+            </div>
+            <label>自定义金额（ISK）<input type="number" step="0.01" @bind="CustomIsk" /></label>
+            <div class="toolbar">
+                <button type="button" disabled="@Busy" @onclick="() => AdjustIsk(CustomIsk, false)">增加此金额</button>
+                <button type="button" class="secondary" disabled="@Busy" @onclick="() => AdjustIsk(CustomIsk, true)">直接设为余额</button>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>4. 忠诚点（LP）</h2>
+            <div class="toolbar">
+                <input style="min-width: 200px;" placeholder="搜索 NPC 军团（中/英/ID）" @bind="CorpQuery" @bind:event="oninput" @onkeyup="OnCorpSearchKeyUp" />
+                <input type="number" min="1" max="1000000000" style="width: 130px;" @bind="LpAmount" />
+                <button type="button" disabled="@Busy" @onclick="SearchCorps">搜索军团</button>
+            </div>
+            @if (CorpResults.Count > 0)
+            {
+                <div class="scroll" style="max-height: 260px; overflow-y: auto;">
+                    <table>
+                        <thead><tr><th>军团</th><th>LP 商店</th><th>操作</th></tr></thead>
+                        <tbody>
+                            @foreach (var corp in CorpResults)
+                            {
+                                <tr>
+                                    <td>@(corp.ChineseName.Length > 0 ? $"{corp.ChineseName} ({corp.EnglishName})" : corp.EnglishName) <code>@corp.CorpId</code></td>
+                                    <td>@(corp.HasLpStore ? "有" : "无")</td>
+                                    <td><button type="button" disabled="@Busy" @onclick="() => GrantLp(corp.CorpId)">+ @LpAmount.ToString("N0") LP</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+
+    <div class="grid" style="margin-top: 20px;">
+        <section class="card">
+            <h2>5. 游戏内 / GM 指令与克隆权限</h2>
+            <p class="muted">开启权限后重新登录游戏，即可在聊天框直接输入 Eden 自带的开发指令。</p>
+            @if (CurrentPilot is { } p2)
+            {
+                <div class="toolbar">
+                    @if (!p2.IsDeveloper)
+                    {
+                        <button type="button" disabled="@Busy" @onclick="() => SetAccess(true, true)">开启 GM 指令 + 永久欧米伽</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="secondary" disabled="@Busy" @onclick="() => SetAccess(false, null)">关闭 GM 指令（恢复普通玩家）</button>
+                    }
+                    @if (p2.CloneGrade != AccountCloneGrade.Omega)
+                    {
+                        <button type="button" class="secondary" disabled="@Busy" @onclick="() => SetAccess(p2.IsDeveloper, true)">设为永久欧米伽</button>
+                    }
+                </div>
+            }
+            <details>
+                <summary>查看常用游戏内 / GM 指令中文速查</summary>
+                <div class="scroll">
+                    <table>
+                        <thead><tr><th>指令</th><th>用途</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>/createitem &lt;typeID&gt; [数量]</code></td><td>生成物品/舰船到当前停靠机库</td></tr>
+                            <tr><td><code>/load me &lt;typeID&gt; [数量]</code></td><td>直接生成物品到当前舰船货舱</td></tr>
+                            <tr><td><code>/giveskill me all 5</code></td><td>全部已发布原版技能 5 级</td></tr>
+                            <tr><td><code>/giveskill me &lt;skillID&gt; &lt;0-5&gt;</code></td><td>设置指定技能等级</td></tr>
+                            <tr><td><code>/fit me &lt;typeID&gt; [数量]</code></td><td>直接将装备装配到当前舰船</td></tr>
+                            <tr><td><code>/copyship &lt;activeShipID&gt; 1</code></td><td>停站时复制当前舰船（含装配）</td></tr>
+                            <tr><td><code>/heal me</code></td><td>满护盾/装甲/结构/电容并修装备</td></tr>
+                            <tr><td><code>/repairmodules</code></td><td>修复当前舰船全部受损装备</td></tr>
+                            <tr><td><code>/tr me &lt;stationOrSystemID&gt;</code></td><td>瞬移到指定空间站或星系（如吉他 <code>60003760</code>）</td></tr>
+                            <tr><td><code>/online me</code></td><td>强制上线当前舰船全部装备</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        </section>
+
+        <section class="card">
+            <h2>6. 舰船修复与快捷传送</h2>
+            <div class="toolbar">
+                <button type="button" disabled="@Busy" @onclick="RepairShip">一键满血满电修装备</button>
+            </div>
+            <p class="muted">
+                离线时可直接点「传送」；若角色当前在线，为防客户端位置错位，请复制右侧 <code>/tr me &lt;ID&gt;</code> 在游戏聊天框执行。
+            </p>
+            <div class="toolbar">
+                <input style="min-width: 220px;" placeholder="搜索星系/空间站/星域或 ID" @bind="LocationQuery" @bind:event="oninput" @onkeyup="OnLocationSearchKeyUp" />
+                <button type="button" class="secondary" disabled="@Busy" @onclick="SearchLocations">搜索地点</button>
+            </div>
+            <div class="scroll" style="max-height: 260px; overflow-y: auto;">
+                <table>
+                    <thead><tr><th>地点</th><th>类型</th><th>操作</th></tr></thead>
+                    <tbody>
+                        @foreach (var loc in LocationResults)
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@loc.Name</strong> <code>@loc.TargetId</code>
+                                    @if (loc.RegionName.Length > 0) { <div class="muted">@loc.SystemName · @loc.RegionName</div> }
+                                </td>
+                                <td>@loc.Kind</td>
+                                <td>
+                                    @if (CurrentPilot?.IsOnline == true)
+                                    {
+                                        <code>/tr me @loc.TargetId</code>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" disabled="@Busy" @onclick="() => Teleport(loc.TargetId)">传送</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <section class="card" style="margin-top: 20px;">
+        <h2>7. 单实例舰船 &amp; 装备魔改（属性与别名）</h2>
+        <p class="muted">
+            修改<strong>仅作用于当前这一艘船或这一件装备</strong>，不影响 NPC、AI 与其他同类物品。
+            舰船改名会同步更新游戏内显示；单件装备受限于客户端机制，自定义别名仅在 <code>/gm</code> 内显示，游戏内右键装备「显示信息」即可查看魔改后的属性。
+            在线修改后，重新登船或进出站即可刷新。
+        </p>
+        <div class="toolbar">
+            <label style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">
+                目标舰船
+                <select style="min-width:260px;margin:0;" @bind="CustomSelectedShipId" @bind:after="OnCustomShipChanged">
+                    @foreach (var s in CustomTargets.Ships)
+                    {
+                        <option value="@s.ShipId">
+                            @(s.IsActive ? "[当前] " : "")@(s.CustomName is { Length: > 0 } cn ? cn : s.ShipName) · @s.TypeName (#@s.ShipId)@(s.OverrideCount > 0 ? $" · 已改{s.OverrideCount}项" : "")
+                        </option>
+                    }
+                </select>
+            </label>
+            <button type="button" class="@(CustomTargetTab == "ship" ? "" : "secondary")" disabled="@Busy" @onclick='() => SwitchCustomTab("ship")'>舰船本体</button>
+            <button type="button" class="@(CustomTargetTab == "fitted" ? "" : "secondary")" disabled="@Busy" @onclick='() => SwitchCustomTab("fitted")'>已装配装备 (@CustomTargets.FittedModules.Count)</button>
+            <button type="button" class="@(CustomTargetTab == "hangar" ? "" : "secondary")" disabled="@Busy" @onclick='() => SwitchCustomTab("hangar")'>机库装备 (@CustomTargets.HangarModules.Count)</button>
+            <button type="button" class="secondary" disabled="@(Busy || CustomSelectedShipId <= 0 || CurrentPilot?.IsOnline == true)" title="仅角色离线时可用：强制将当前选中舰船设为座驾（用于世界方舟等 NPC 实体上船）" @onclick="ForceBoardSelectedShip">离线强制登舰</button>
+            <button type="button" class="secondary" disabled="@Busy" @onclick="RefreshCustomTargets">刷新资产</button>
+        </div>
+
+        @if (CustomTargetTab == "fitted")
+        {
+            @if (CustomTargets.FittedModules.Count == 0)
+            {
+                <p class="muted">当前选中的舰船还没有装配任何装备。</p>
+            }
+            else
+            {
+                <div class="scroll" style="max-height: 280px; overflow-y: auto;">
+                    <table>
+                        <thead><tr><th>槽位</th><th>装备</th><th>状态</th><th>自定义别名 / 覆盖项</th><th>操作</th></tr></thead>
+                        <tbody>
+                            @foreach (var m in CustomTargets.FittedModules)
+                            {
+                                <tr>
+                                    <td>@m.LocationLabel</td>
+                                    <td><strong>@m.TypeName</strong> <code>#@m.ItemId</code></td>
+                                    <td>@(m.Online ? "在线" : "离线")</td>
+                                    <td>
+                                        @(m.CustomName ?? "—")
+                                        @if (m.OverrideCount > 0) { <span class="badge" style="padding:2px 7px;font-size:11px;margin-left:4px;">已改 @m.OverrideCount 项</span> }
+                                    </td>
+                                    <td><button type="button" disabled="@Busy" @onclick='() => InspectCustomTarget("item", m.ItemId)'>编辑属性</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+        else if (CustomTargetTab == "hangar")
+        {
+            @if (CustomTargets.HangarModules.Count == 0)
+            {
+                <p class="muted">当前停靠空间站机库中没有可魔改的装备/无人机/弹药/植入体（或角色不在空间站内）。</p>
+            }
+            else
+            {
+                <div class="scroll" style="max-height: 280px; overflow-y: auto;">
+                    <table>
+                        <thead><tr><th>装备</th><th>状态</th><th>自定义别名 / 覆盖项</th><th>操作</th></tr></thead>
+                        <tbody>
+                            @foreach (var m in CustomTargets.HangarModules)
+                            {
+                                <tr>
+                                    <td><strong>@m.TypeName</strong> <code>#@m.ItemId</code></td>
+                                    <td>@m.LocationLabel</td>
+                                    <td>
+                                        @(m.CustomName ?? "—")
+                                        @if (m.OverrideCount > 0) { <span class="badge" style="padding:2px 7px;font-size:11px;margin-left:4px;">已改 @m.OverrideCount 项</span> }
+                                    </td>
+                                    <td>
+                                        @if (m.Singleton)
+                                        {
+                                            <button type="button" disabled="@Busy" @onclick='() => InspectCustomTarget("item", m.ItemId)'>选择魔改</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="secondary" disabled="@Busy" @onclick="() => UnpackAndInspect(m.ItemId)">拆出 1 件并魔改</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+
+        @if (CustomInspect is { } ci)
+        {
+            <div style="border-top:1px solid var(--border, #2b3e52); margin-top:14px; padding-top:14px;">
+                <div class="toolbar">
+                    <strong>当前编辑：@(ci.TargetKind == "ship" ? "舰船" : "单件装备") · @ci.DisplayTitle（<code>#@ci.TargetId</code>）</strong>
+                    <span class="badge">草稿修改 @DraftOverrides.Count 项</span>
+                </div>
+                <div class="toolbar">
+                    <label style="display:flex;align-items:center;gap:8px;margin:0;flex:1;min-width:260px;">
+                        <span style="white-space:nowrap;">@(ci.TargetKind == "ship" ? "舰船名称" : "自定义别名（仅 /gm 内显示）")</span>
+                        <input style="flex:1;margin:0;" maxlength="100" placeholder="@(ci.TargetKind == "ship" ? "例如：无敌神船" : "例如：超级无敌吊炸天损控")" @bind="CustomNameInput" />
+                    </label>
+                    <button type="button" disabled="@Busy" @onclick="SaveCustomOverride">保存全部修改</button>
+                    @if (HasResonanceRows)
+                    {
+                        <button type="button" class="secondary" disabled="@Busy" @onclick="SetAllResonancesFull">一键全抗性 100%</button>
+                    }
+                    <button type="button" class="danger" disabled="@Busy" @onclick="ResetCustomOverride">一键恢复默认</button>
+                </div>
+
+                <div class="toolbar" style="gap:6px;margin:10px 0 6px;flex-wrap:wrap;align-items:center;">
+                    <button type="button" class="@(SelectedAttrGroup == "ALL" ? "" : "secondary")" style="padding:4px 10px;font-size:12px;" @onclick='() => SelectedAttrGroup = "ALL"'>全部可改 (@BaseVisibleAttrRows.Count)</button>
+                    <button type="button" class="@(SelectedAttrGroup == "MODIFIED" ? "" : "secondary")" style="padding:4px 10px;font-size:12px;" @onclick='() => SelectedAttrGroup = "MODIFIED"'>已修改 (@DraftOverrides.Count)</button>
+                    @foreach (var g in AvailableAttrGroups)
+                    {
+                        <button type="button" class="@(SelectedAttrGroup == g.Group ? "" : "secondary")" style="padding:4px 10px;font-size:12px;" @onclick="() => SelectedAttrGroup = g.Group">@g.Group (@g.Count)</button>
+                    }
+                    <input style="width:180px;margin:0 0 0 auto;padding:4px 8px;font-size:12px;" placeholder="筛选当前列表属性…" @bind="AttrFilterText" @bind:event="oninput" />
+                    <label style="display:flex;align-items:center;gap:4px;margin:0;white-space:nowrap;font-size:12px;">
+                        <input type="checkbox" @bind="ShowAdvancedAttrs" /> 显示底层/内部属性@(HiddenAttrCount > 0 && !ShowAdvancedAttrs ? $" ({HiddenAttrCount})" : "")
+                    </label>
+                </div>
+
+                @if (FilteredAttrRows.Count == 0)
+                {
+                    <p class="muted" style="margin:8px 0;">当前筛选条件下没有匹配的属性。可以切换上方分类胶囊或清空筛选词。</p>
+                }
+                else
+                {
+                    <div class="scroll" style="max-height: 460px; overflow-y: auto;">
+                        <table>
+                            <thead>
+                                <tr><th>属性</th><th>原版基准</th><th>目标数值</th><th>快捷调整</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in FilteredAttrRows)
+                                {
+                                    bool modified = DraftOverrides.ContainsKey(row.AttributeId);
+                                    double curVal = GetDraftValue(row);
+                                    <tr style="@(modified ? "background:rgba(46,160,67,0.08);" : "")">
+                                        <td title="@($"{row.EnglishName} (ID {row.AttributeId})")">
+                                            <span class="badge" style="padding:1px 6px;font-size:11px;margin-right:4px;">@row.CategoryGroup</span>
+                                            <strong>@(row.ChineseName.Length > 0 ? row.ChineseName : row.EnglishName)</strong>
+                                            <div class="muted" style="font-size:11px;">
+                                                @row.UnitHint
+                                                @if (row.IsResonance)
+                                                {
+                                                    <span> · 当前抗性：<strong>@FormatResistancePercent(curVal)</strong></span>
+                                                }
+                                                <span style="opacity:0.65;"> · @row.EnglishName (#@row.AttributeId)</span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <code>@FormatAttrVal(row.BaseValue)</code>
+                                            @if (row.IsResonance)
+                                            {
+                                                <div class="muted" style="font-size:11px;">抗性 @FormatResistancePercent(row.BaseValue)</div>
+                                            }
+                                        </td>
+                                        <td>
+                                            <input type="number" step="any" style="width:130px;margin:0;"
+                                                   value="@FormatAttrVal(curVal)"
+                                                   @onchange="e => OnAttrInputChanged(row, e.Value?.ToString())" />
+                                        </td>
+                                        <td>
+                                            <div class="toolbar" style="margin:0;gap:4px;">
+                                                @if (row.IsResonance)
+                                                {
+                                                    <button type="button" class="secondary" style="padding:3px 8px;font-size:12px;" disabled="@Busy" @onclick="() => SetDraftValue(row, 0)">满抗(0)</button>
+                                                    <button type="button" class="secondary" style="padding:3px 8px;font-size:12px;" disabled="@Busy" @onclick="() => ScaleDraftValue(row, 0.5)">×0.5</button>
+                                                }
+                                                else
+                                                {
+                                                    <button type="button" class="secondary" style="padding:3px 8px;font-size:12px;" disabled="@Busy" @onclick="() => ScaleDraftValue(row, 2)">×2</button>
+                                                    <button type="button" class="secondary" style="padding:3px 8px;font-size:12px;" disabled="@Busy" @onclick="() => ScaleDraftValue(row, 5)">×5</button>
+                                                    <button type="button" class="secondary" style="padding:3px 8px;font-size:12px;" disabled="@Busy" @onclick="() => ScaleDraftValue(row, 10)">×10</button>
+                                                    <button type="button" class="secondary" style="padding:3px 8px;font-size:12px;" disabled="@Busy" @onclick="() => ScaleDraftValue(row, 0.5)">÷2</button>
+                                                }
+                                                @if (modified)
+                                                {
+                                                    <button type="button" class="secondary" style="padding:3px 8px;font-size:12px;" disabled="@Busy" @onclick="() => ClearDraftAttr(row.AttributeId)">还原</button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                <details style="margin-top:10px;">
+                    <summary style="font-size:13px;">高级：添加该物品原本没有的额外 Dogma 属性</summary>
+                    <div class="toolbar" style="margin:8px 0;">
+                        <input style="min-width:240px;" placeholder="搜索并添加任意 Dogma 属性（中/英/ID）" @bind="AttrSearchQuery" @bind:event="oninput" @onkeyup="OnAttrSearchKeyUp" />
+                        <button type="button" class="secondary" disabled="@Busy" @onclick="SearchExtraAttributes">搜索属性</button>
+                    </div>
+                    @if (ExtraAttrResults.Count > 0)
+                    {
+                        <div class="toolbar" style="gap:6px;margin:4px 0 6px;">
+                            @foreach (var ea in ExtraAttrResults)
+                            {
+                                <button type="button" class="secondary" style="padding:4px 10px;font-size:12px;" disabled="@Busy" @onclick="() => AddExtraAttribute(ea.Id)">
+                                    + @(ea.ChineseName.Length > 0 ? ea.ChineseName : ea.EnglishName) (@ea.Id)
+                                </button>
+                            }
+                        </div>
+                    }
+                </details>
+            </div>
+        }
+    </section>
+
+    <section class="card" style="margin-top: 20px;">
+        <h2>8. 建筑与月矿一键秒完成 &amp; 舰船快捷工具</h2>
+        <div class="toolbar">
+            <button type="button" disabled="@Busy" @onclick="CopyActiveShip">一键复制当前停靠整船（含装配与魔改）</button>
+            <button type="button" class="secondary" disabled="@Busy" @onclick="ForceOnlineActiveShip">强制上线当前船全部装备</button>
+            <button type="button" class="secondary" disabled="@Busy" @onclick="RefreshStructures">刷新建筑列表</button>
+        </div>
+        @if (Structures.Count == 0)
+        {
+            <p class="muted">当前存档中还没有已部署的昇威建筑。部署后点击「刷新建筑列表」即可一键加速锚定或月矿开采。</p>
+        }
+        else
+        {
+            <div class="scroll" style="max-height: 340px; overflow-y: auto;">
+                <table>
+                    <thead><tr><th>建筑</th><th>位置</th><th>状态 / 核心</th><th>剩余计时</th><th>月矿状态</th><th>一键操作</th></tr></thead>
+                    <tbody>
+                        @foreach (var st in Structures)
+                        {
+                            <tr>
+                                <td><strong>@st.Name</strong><div><small class="muted">@st.TypeName <code>#@st.StructureId</code></small></div></td>
+                                <td>@st.SystemName @if (st.RegionName.Length > 0) { <div class="muted"><small>@st.RegionName</small></div> }</td>
+                                <td>@st.StateLabel · @(st.HasCore ? "有核心" : "无核心")</td>
+                                <td>@st.TimerText</td>
+                                <td>@st.ExtractionText</td>
+                                <td>
+                                    <div class="toolbar" style="margin:0;gap:5px;">
+                                        <button type="button" style="padding:4px 8px;font-size:12px;" disabled="@Busy" @onclick='() => ControlStructure(st.StructureId, "timer5s")'>当前计时改 5 秒</button>
+                                        <button type="button" class="secondary" style="padding:4px 8px;font-size:12px;" disabled="@Busy" @onclick='() => ControlStructure(st.StructureId, "deploy5s")'>部署改 5 秒</button>
+                                        <button type="button" class="secondary" style="padding:4px 8px;font-size:12px;" disabled="@Busy" @onclick='() => ControlStructure(st.StructureId, "online")'>直接设为在线</button>
+                                        <button type="button" class="secondary" style="padding:4px 8px;font-size:12px;" disabled="@Busy" @onclick='() => ControlStructure(st.StructureId, "unanchor5s")'>解锚改 5 秒</button>
+                                        @if (st.Unanchoring)
+                                        {
+                                            <button type="button" class="secondary" style="padding:4px 8px;font-size:12px;" disabled="@Busy" @onclick='() => ControlStructure(st.StructureId, "unanchorCancel")'>取消解锚</button>
+                                        }
+                                        @if (st.HasActiveExtraction)
+                                        {
+                                            <button type="button" style="padding:4px 8px;font-size:12px;" disabled="@Busy" @onclick='() => AdvanceMoon(st.StructureId, "ready")'>月矿一键就绪</button>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="card" style="margin-top: 20px;">
+        <h2>9. 特殊舰船 &amp; 超旗解锁控制台</h2>
+        <p class="muted">
+            仅对玩家账号与所生成的单船实例生效，AI 与 NPC 保持原版规则不变。
+        </p>
+        <div class="toolbar">
+            <span>玩家超旗（泰坦 / 超级航母）限制状态：</span>
+            <span class="badge">@(SupercapitalUnlocked ? "已解锁（普通空间站可组装/停靠，可进高安）" : "原版限制（仅星城/索迪约）")</span>
+            @if (SupercapitalUnlocked)
+            {
+                <button type="button" class="secondary" disabled="@Busy" @onclick="() => ToggleSupercapitalUnlock(false)">恢复原版超旗限制</button>
+            }
+            else
+            {
+                <button type="button" disabled="@Busy" @onclick="() => ToggleSupercapitalUnlock(true)">开启玩家超旗普通站组装/停靠与高安通行</button>
+            }
+        </div>
+        <h3>经典隐藏 / GM / 实验性 NPC 舰船一键直出</h3>
+        <p class="muted">
+            角色停靠空间站后点击即可直接组装到当前机库（自动免除隐藏技能与未分类特效限制）。可在上方第 7 节继续魔改属性与改名。
+        </p>
+        <div class="toolbar">
+            <button type="button" disabled="@(Busy || CurrentPilot?.Docked != true)" @onclick="() => SpawnSpecialShip(11019)">直出 蟑螂级 (11019)</button>
+            <button type="button" disabled="@(Busy || CurrentPilot?.Docked != true)" @onclick="() => SpawnSpecialShip(9860)">直出 北极星将官护卫舰 (9860)</button>
+            <button type="button" disabled="@(Busy || CurrentPilot?.Docked != true)" @onclick="() => SpawnSpecialShip(1233)">直出 北极星神秘护卫舰 (1233)</button>
+            <button type="button" class="secondary" disabled="@(Busy || CurrentPilot?.Docked != true)" title="实验性 NPC 实体，自动补齐飞行/槽位属性；若客户端界面异常请使用下方应急切回" @onclick="() => SpawnSpecialShip(52361)">直出 世界方舟·佐达克级 (52361 · 实验性)</button>
+        </div>
+        <h3>防卡死应急兜底</h3>
+        <div class="toolbar">
+            <button type="button" class="danger" disabled="@(Busy || CurrentPilot?.IsOnline == true)" @onclick="EmergencySwitchSafeShip">紧急切回安全舰船（离线使用）</button>
+            <span class="muted">若实验性 NPC 实体船导致客户端机库或装配面板异常，完全退出游戏后点此按钮即可安全切回普通船或应急太空舱，不丢存档。</span>
+        </div>
+    </section>
+
+    <section class="card" style="margin-top: 20px;">
+        <h2>10. 吉他 4-4 全图鉴市场供货</h2>
+        <p class="muted">
+            一键为游戏默认贸易中心「吉他 4-4（60003760）」挂上全部已发布且支持市场上架的商品卖单。
+            在当前 NPC/渐进式市场模式下，补货卖单被买走后会自动按库存上限刷新补满；随时支持一键下架 GM 补货卖单而不影响原版订单。
+        </p>
+        @if (JitaMarketStatus is { } jm)
+        {
+            <dl class="readings">
+                <div><dt>市场站点</dt><dd>@jm.StationName <code>@jm.StationId</code></dd></div>
+                <div><dt>当前市场模式</dt><dd>@jm.MarketModeLabel</dd></div>
+                <div><dt>在售卖单 / 覆盖种数</dt><dd>@jm.ActiveSellOrderCount.ToString("N0") 单 · @jm.ActiveSellTypeCount.ToString("N0") / @jm.TotalEligibleMarketTypes.ToString("N0") 种</dd></div>
+                <div><dt>GM 补货记录</dt><dd>@jm.GmAddedTypeCount.ToString("N0") 种</dd></div>
+            </dl>
+        }
+        <div class="toolbar">
+            <label style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">
+                定价模式
+                <select style="min-width:210px;margin:0;" @bind="JitaPriceMode">
+                    <option value="reference">参考市场价（推荐，真实物价）</option>
+                    <option value="fixed">统一固定单价</option>
+                </select>
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">
+                @(JitaPriceMode == "fixed" ? "统一单价 (ISK)" : "缺失报价兜底价 (ISK)")
+                <input type="number" step="0.01" min="0.01" style="width:140px;margin:0;" @bind="JitaPriceIsk" />
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">
+                每件库存
+                <input type="number" min="1" max="1000000" style="width:110px;margin:0;" @bind="JitaStockQuantity" />
+            </label>
+            <label style="display:flex;align-items:center;gap:4px;margin:0;white-space:nowrap;">
+                <input type="checkbox" @bind="JitaOverwriteExisting" /> 覆盖吉他 4-4 已有卖单价格与库存
+            </label>
+        </div>
+        <div class="toolbar">
+            <button type="button" disabled="@Busy" @onclick="StockJitaMarket">一键铺满吉他 4-4 全部可售商品</button>
+            <button type="button" class="secondary" disabled="@Busy" @onclick="RefreshJitaMarket">刷新市场统计</button>
+            @if (JitaMarketStatus?.GmAddedTypeCount > 0)
+            {
+                <button type="button" class="danger" disabled="@Busy" @onclick="ClearJitaMarket">一键下架 GM 补货卖单</button>
+            }
+        </div>
+    </section>
+}
+</div>

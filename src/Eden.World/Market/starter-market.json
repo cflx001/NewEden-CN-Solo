@@ -1,0 +1,26 @@
+[
+  {
+    "typeId": 34,
+    "name": "Tritanium",
+    "buyPriceCents": 200,
+    "demand": 1000000
+  },
+  {
+    "typeId": 35,
+    "name": "Pyerite",
+    "buyPriceCents": 800,
+    "demand": 1000000
+  },
+  {
+    "typeId": 1230,
+    "name": "Veldspar",
+    "buyPriceCents": 300,
+    "demand": 1000000
+  },
+  {
+    "typeId": 1228,
+    "name": "Scordite",
+    "buyPriceCents": 500,
+    "demand": 1000000
+  }
+]

@@ -1,0 +1,35 @@
+syntax = "proto3";
+package eve_public.cosmetic.structure.paintwork.license.api.admin;
+option csharp_namespace = "Eden.Protocol.Gateway.StructurePaintwork.License.Api.Admin";
+
+import "cosmetic_structure_paintwork.proto";
+import "cosmetic_structure_paintwork_license.proto";
+import "corporation_loyalty.proto";
+import "freelance_structure_structure.proto";
+import "google/protobuf/duration.proto";
+
+// Build 3662168 eve_public/cosmetic/structure/paintwork/api/admin/admin.proto.
+message IssueRequest {
+  .eve_public.cosmetic.structure.paintwork.SlotConfiguration paintwork = 1;
+  google.protobuf.Duration duration = 2;
+  repeated .eve_public.structure.Identifier structures = 3;
+  oneof payment {
+    bool use_catalogue = 4;
+    .eve_public.corporation.loyalty.Points price = 5;
+  }
+}
+
+message IssueResponse {
+  message LicenseStructure {
+    .eve_public.cosmetic.structure.paintwork.license.Identifier id = 1;
+    .eve_public.cosmetic.structure.paintwork.license.Attributes attributes = 2;
+    .eve_public.structure.Identifier structure = 3;
+  }
+
+  repeated LicenseStructure licenses = 1;
+}
+
+message RevokeRequest {
+  .eve_public.cosmetic.structure.paintwork.license.Identifier license = 1;
+}
+message RevokeResponse {}

@@ -1,0 +1,14 @@
+{
+  "clientRoot": "",
+  "serverExe": "",
+  "serverWorkingDir": "",
+  "dataDir": "",
+  "dotnetRoot": "",
+  "adminPort": 26003,
+  "gamePort": 26000,
+  "gatewayPort": 26001,
+  "adminUser": "LocalAdmin",
+  "credentialFile": "LocalAdmin.xml",
+  "pilotName": "Pilot",
+  "defaultCharacterName": "Cantabile"
+}

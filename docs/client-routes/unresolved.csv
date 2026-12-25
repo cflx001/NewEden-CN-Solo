@@ -1,0 +1,31 @@
+﻿module,function,offset,selector_or_service,reason
+carbon/client/script/remote/connectionService.pyj,<module>.ConnectionService.ConnectToProxyService,22,ConnectToRemoteService,dynamic service name
+carbon/client/script/remote/connectionService.pyj,<module>.ConnectionService.ConnectToService,9,ConnectToRemoteService,dynamic service name
+carbon/common/script/net/ServiceCallGPCS.pyj,<module>.CoreServiceCall.RemoteServiceCall,24,RemoteServiceCallWithoutTheStars,dynamic direct RPC target
+carbon/common/script/net/ServiceCallGPCS.pyj,<module>.UnterMachoRemoteServiceCall,156,RemoteServiceCallWithoutTheStars,dynamic direct RPC target
+carbon/common/script/net/machoNet.pyj,<module>.MachoNetService.ConnectToServer,2169,RemoteServiceCall,dynamic direct RPC target
+carbon/common/script/net/moniker.pyj,<module>.Moniker.Bind,356,ConnectToRemoteService,dynamic service name
+carbon/common/script/net/moniker.pyj,<module>.Moniker.__ResolveImpl,362,ConnectToRemoteService,dynamic service name
+carbon/common/script/net/moniker.pyj,<module>.Moniker.__ResolveImpl,383,ConnectToAnyService,dynamic service name
+carbon/common/script/net/objectCaching.pyj,<module>.CoreObjectCachingSvc.GetCachableObject,570,RemoteServiceCall,dynamic direct RPC target
+carbon/common/script/net/objectCaching.pyj,<module>.CoreObjectCachingSvc.GetCachableObject,609,RemoteServiceCall,dynamic direct RPC target
+carbon/common/script/net/objectCaching.pyj,<module>.CoreObjectCachingSvc.GetCachableObject,695,RemoteServiceCall,dynamic direct RPC target
+carbon/common/script/sys/basesession.pyj,<module>.CoreSession.ConnectToAnyService,91,ConnectToRemoteService,dynamic service name
+carbon/common/script/sys/basesession.pyj,<module>.CoreSession.ConnectToProxyServerService,141,ConnectToRemoteService,dynamic service name
+carbon/common/script/sys/basesession.pyj,<module>.CoreSession.ConnectToRemoteService,241,ConnectToRemoteService,dynamic service name
+carbon/common/script/sys/basesession.pyj,<module>.CoreSession.ConnectToSolServerService,256,ConnectToRemoteService,dynamic service name
+carbon/common/script/sys/basesession.pyj,<module>.CoreSession.RemoteServiceCall,21,RemoteServiceCallWithoutTheStars,dynamic direct RPC target
+carbon/common/script/sys/basesession.pyj,<module>.CoreSession.RemoteServiceCallWithoutTheStars,85,RemoteServiceCallWithoutTheStars,dynamic direct RPC target
+carbon/common/script/sys/basesession.pyj,<module>.CoreSession.ServiceProxy,9,ServiceProxy,dynamic service name
+carbon/common/script/sys/basesession.pyj,<module>.ServiceConnection.__getitem__,166,ConnectToRemoteService,dynamic service name
+carbon/common/script/sys/cfg.pyj,<module>.ProxyServiceBroker.ConnectToService,24,ConnectToRemoteService,dynamic service name
+carbon/common/script/sys/service.pyj,<module>.AppProxyService.GetSolNodeService,273,ConnectToSolServerService,dynamic service name
+carbon/common/script/sys/serviceManager.pyj,<module>.ServiceManager.ProxySvc,37,ConnectToRemoteService,dynamic service name
+carbon/common/script/sys/serviceManager.pyj,<module>.ServiceManager.RemoteSvc,24,ConnectToRemoteService,dynamic service name
+carbon/common/script/sys/serviceProxy.pyj,<module>.ServiceProxyCall._CallNode,21,ConnectToRemoteService,dynamic service name
+carbon/common/script/sys/sessions.pyj,<module>.SessionMgr.ConnectToClientService,73,ConnectToRemoteService,dynamic service name
+eve/client/script/ui/services/accountsvc.pyj,<module>.Account.GetStaticData,36,account,dynamic remote method
+machonethelpers/__init__.pyj,<module>.RemoteCallHelper.GetClusterSingletonService,36,ConnectToRemoteService,dynamic service name
+machonethelpers/__init__.pyj,<module>.RemoteCallHelper.GetRemoteSolarSystemBoundService,36,ConnectToRemoteService,dynamic service name
+operations/common/util.pyj,<module>.get_service,70,ConnectToRemoteService,dynamic service name
+operations/common/util.pyj,<module>.get_service,98,RemoteSvc,dynamic service name

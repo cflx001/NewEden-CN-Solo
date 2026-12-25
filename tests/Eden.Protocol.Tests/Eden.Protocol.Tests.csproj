@@ -1,0 +1,100 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content
+      Include="PilotSessions/clone_license_client_test.py"
+      Link="clone-license-client-tests/clone_license_client_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content
+      Include="PilotSessions/corporation_title_rows_test.py"
+      Link="corporation-client-tests/corporation_title_rows_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="PilotSessions/corporation_diagnostics_client_test.py"
+      Link="corporation-client-tests/corporation_diagnostics_client_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="Planetary/planetary_client_test.py"
+      Link="planetary-client-tests/planetary_client_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="Planetary/customs_transfer_client_test.py"
+      Link="planetary-client-tests/customs_transfer_client_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="Planetary/colony_template_client_test.py"
+      Link="planetary-client-tests/colony_template_client_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="../../tools/Test-AdministrationInteractivity.py"
+      Link="administration-browser-tests/Test-AdministrationInteractivity.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="PilotSessions/portrait_client_test.py"
+      Link="portrait-client-tests/portrait_client_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="PilotSessions/medal_rowset_client_test.py"
+      Link="portrait-client-tests/medal_rowset_client_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="PilotSessions/concord_overview_client_test.py"
+      Link="portrait-client-tests/concord_overview_client_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="PilotSessions/presence_lists_client_test.py"
+      Link="portrait-client-tests/presence_lists_client_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="PilotSessions/free_points_client_test.py"
+      Link="portrait-client-tests/free_points_client_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="PilotSessions/free_points_builtin_test.py"
+      Link="portrait-client-tests/free_points_builtin_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="PilotSessions/training_speed_client_test.py"
+      Link="portrait-client-tests/training_speed_client_test.py"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content Include="PilotSessions/client_hud_settings_test.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="PilotSessions/information_gathering_client_test.py" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+    <ProjectReference Include="../../src/Eden.Protocol/Eden.Protocol.csproj" />
+    <ProjectReference Include="../../src/Eden.Server/Eden.Server.csproj" />
+    <EmbeddedResource Include="Fixtures/LegacyWorldV3.sql" />
+    <None Update="Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None
+      Include="../../docs/production-catalog.json"
+      Link="Fixtures/ProductionCatalog.json"
+      CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="PreserveNewest"
+    />
+    <None
+      Include="../../docs/starter-production.json"
+      Link="Fixtures/StarterProductionAudit.json"
+      CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="PreserveNewest"
+    />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

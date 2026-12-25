@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Eden.Gameplay/Eden.Gameplay.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Abstractions" Version="10.0.0" />
+    <InternalsVisibleTo Include="Eden.World" />
+    <InternalsVisibleTo Include="Eden.Server" />
+    <InternalsVisibleTo Include="Eden.Protocol.Tests" />
+    <Content
+      Include="Catalog/Agents/npc-faction-standings-tq-20260822.json;
+               Catalog/CatalogSchema.g.json;
+               Catalog/Exploration/ded-complexes-3662168.json;
+               Catalog/Exploration/pirate-exploration-3662168.json;
+               Catalog/Exploration/sleeper-encounters-3662168.json;
+               Catalog/Exploration/sleeper-loot.json;
+               Catalog/Exploration/wormhole-routes-3662168.json;
+               Catalog/FactionWarfare/warzone-roster-3662168.json;
+               Catalog/Flight/static-collision-3662168.json.gz"
+      Link="content/%(Identity)"
+      CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="PreserveNewest"
+      ExcludeFromSingleFile="true"
+    />
+  </ItemGroup>
+</Project>

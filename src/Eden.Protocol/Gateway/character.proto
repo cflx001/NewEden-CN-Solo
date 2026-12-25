@@ -1,0 +1,8 @@
+syntax = "proto3";
+package eve_public.character;
+option csharp_namespace = "Eden.Protocol.Gateway.Character";
+
+// Build 3662168 eve_public/character/character.proto.
+message Identifier {
+  uint32 sequential = 1;
+}

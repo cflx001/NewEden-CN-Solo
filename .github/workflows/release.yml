@@ -1,0 +1,94 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version label for the package (optional, for example v1.0.0)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.variant }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: self-contained
+            framework_dependent: 'false'
+          - variant: framework-dependent
+            framework_dependent: 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build release package
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+          FRAMEWORK_DEPENDENT: ${{ matrix.framework_dependent }}
+        run: |
+          $version = $env:RELEASE_VERSION
+          if ([string]::IsNullOrWhiteSpace($version)) { $version = "dev-$env:GITHUB_RUN_NUMBER" }
+          $arguments = @('-Version', $version, '-Runtime', 'win-x64')
+          if ($env:FRAMEWORK_DEPENDENT -eq 'true') { $arguments += '-FrameworkDependent' }
+          & ./launcher/scripts/build-release.ps1 @arguments
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.variant }}
+          path: release-dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -LiteralPath release-assets -File -Filter *.zip | Sort-Object Name
+          if (-not $files) { throw 'No release zip files found.' }
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)"
+          }
+          $checksumPath = Join-Path (Get-Location) 'release-assets/SHA256SUMS.txt'
+          [System.IO.File]::WriteAllLines($checksumPath, [string[]]$lines, (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: Create release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          $assets = @(Get-ChildItem -LiteralPath release-assets -File | Sort-Object Name | ForEach-Object { $_.FullName })
+          if ($assets.Count -eq 0) { throw 'No release assets found.' }
+          & gh release create $env:TAG_NAME @assets --title "NewEden-CN-Solo $($env:TAG_NAME)" --generate-notes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

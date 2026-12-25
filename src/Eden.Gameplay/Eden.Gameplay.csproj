@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>1.0.0-preview.2</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Eden.Protocol.Tests" />
+    <EmbeddedResource Include="Mail/MailingListCaseFold.txt" />
+    <Content
+      Include="Content/content-support-3662168.json"
+      Link="content/content-support-3662168.json"
+      CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="PreserveNewest"
+      ExcludeFromSingleFile="true"
+    />
+  </ItemGroup>
+</Project>

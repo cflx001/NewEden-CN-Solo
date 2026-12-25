@@ -1,0 +1,102 @@
+using Eden.Data.Catalog;
+using Eden.Data.World.Economy;
+using Eden.Data.World.Mining;
+using Eden.Gameplay.Agents;
+using Eden.Gameplay.Flight;
+using Eden.Gameplay.Mining;
+using Eden.World.Catalog;
+using Eden.World.Runtime.Economy;
+
+namespace Eden.World.Mining;
+
+internal sealed partial class AsteroidFieldStore
+{
+    internal static void Renew(WorldAction world, CatalogDbContext catalog, IReadOnlyList<SavedBeltRenewal> belts)
+    {
+        foreach (var deposit in RenewalDeposits(catalog, belts))
+        {
+            if (world.Set<WorldAsteroid>().Find(deposit.Id) is { } saved)
+            {
+                if (saved.Quantity < deposit.Quantity)
+                {
+                    saved.Quantity = deposit.Quantity;
+                }
+            }
+            else
+            {
+                world.Add(deposit);
+            }
+        }
+    }
+
+    internal static void Populate(WorldAction world, CatalogDbContext catalog, int systemId, long now)
+    {
+        long? nextRenewal = null;
+        var belts = catalog.BeltAnchors(systemId);
+        if (belts.Count == 0)
+        {
+            return;
+        }
+        var renewed = world.RenewedBeltsInSystem(systemId).ToHashSet();
+        var populated = world.AsteroidsInSystem(systemId).Select(a => a.BeltId).ToHashSet();
+        foreach (var belt in belts)
+        {
+            if (!renewed.Contains(belt.Id))
+            {
+                // The system index can miss a legacy row carrying the wrong system.
+                if (world.Set<SavedBeltRenewal>().Find(belt.Id) is { } saved)
+                {
+                    saved.SystemId = systemId;
+                }
+                else
+                {
+                    world.Add(
+                        new SavedBeltRenewal
+                        {
+                            BeltId = belt.Id,
+                            SystemId = systemId,
+                            NextRenewal = nextRenewal ??=
+                                ResourceRenewalRules.Next(now, world.Set<SavedEconomicPolicy>().Single().RenewalHourUtc),
+                        }
+                    );
+                }
+            }
+            // Visiting/reconnecting never replenishes a saved deposit.
+            if (populated.Contains(belt.Id))
+            {
+                continue;
+            }
+            var rocks = Generate(catalog, belt);
+            foreach (var rock in rocks)
+            {
+                world.Add(rock);
+            }
+        }
+    }
+
+    internal static IReadOnlyList<StaticSpaceObject> List(WorldAction world, CatalogDbContext catalog, int systemId) =>
+        List(catalog, world.AsteroidsInSystem(systemId));
+
+    internal static IReadOnlyList<StaticSpaceObject> List(CatalogDbContext catalog, IEnumerable<EconomyWorldAsteroid> asteroids)
+    {
+        var saved = asteroids.Where(a => a.Quantity > 0 && !MissionMiningRules.IsDeposit(a.Id)).OrderBy(a => a.Id).ToArray();
+        var types = saved.Select(a => a.TypeId).Distinct().ToArray();
+        var definitions = types.Select(catalog.FittingType).OfType<CatalogItemDefinition>().ToDictionary(type => type.Id);
+        return saved
+            .Select(a => new StaticSpaceObject(
+                a.Id,
+                a.TypeId,
+                definitions[a.TypeId].GroupId,
+                definitions[a.TypeId].CategoryId,
+                1,
+                new SpacePosition(a.X, a.Y, a.Z),
+                a.Radius
+            )
+            {
+                Solid = definitions[a.TypeId].GroupId != MiningDefinitions.GasCloudGroup,
+                IsGlobal = false,
+                AsteroidBeltId = a.BeltId > 0 ? a.BeltId : null,
+            })
+            .ToArray();
+    }
+}

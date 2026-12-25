@@ -1,0 +1,21 @@
+syntax = "proto3";
+package eve_public.cosmetic.structure.paintwork;
+option csharp_namespace = "Eden.Protocol.Gateway.Cosmetic.StructurePaintwork";
+
+// Build 3662168 eve_public/cosmetic/structure/paintwork/paintwork.proto.
+message Slot {
+  oneof value {
+    uint32 paint = 1;
+    bool empty = 2;
+  }
+}
+
+message SlotConfiguration {
+  Slot first = 1;
+  Slot second = 2;
+  Slot third = 3;
+  Slot fourth = 4;
+  Slot primary = 5;
+  Slot secondary = 6;
+  Slot detailing = 7;
+}

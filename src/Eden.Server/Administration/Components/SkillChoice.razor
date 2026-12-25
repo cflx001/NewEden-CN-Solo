@@ -1,0 +1,131 @@
+@typeparam TValue
+@inherits InputBase<TValue>
+@using System.Globalization
+@using System.Diagnostics.CodeAnalysis
+@using Eden.Gameplay.Skills
+<div class="skill-lookup">
+    <label>@Label
+        <select @bind="CurrentValueAsString" @bind:after="Match" class="@CssClass">
+            <option value="">@EmptyLabel</option>
+            @if (Selected is { } selected)
+            {
+                <option value="@selected.Id" title="@selected.Name">@Caption(selected)@(!selected.Available ? " (retained)" : "")</option>
+            }
+            @foreach (var option in Matches)
+            {
+                <option value="@option.Id" title="@option.Name">@Caption(option)</option>
+            }
+        </select>
+    </label>
+    <details class="skill-search">
+    <summary>Find @Label.ToLowerInvariant()</summary>
+    <label class="muted">Search choices
+        <input type="search" value="@Search" @oninput="SearchChanged" placeholder="Search names or descriptions, e.g. mining yield…" />
+    </label>
+    <small class="muted">Showing up to @SkillChoiceSearch.ResultLimit matches. Narrow the search to find more.</small>
+    @if (Matches.Count == 0 && !string.IsNullOrWhiteSpace(Search))
+    {
+        <p class="muted" role="status">No matching choices. Your current selection is kept.</p>
+    }
+    @if (Matches.Count > 0 && !string.IsNullOrWhiteSpace(Search))
+    {
+        <div class="skill-search-results" role="list" aria-label="Matching choices">
+            @foreach (var option in Matches)
+            {
+                <div role="listitem">
+                    <button type="button" class="secondary" @onclick="() => ChooseMatch(option)">
+                        @option.Name <small>· @option.Id</small>
+                    </button>
+                </div>
+            }
+        </div>
+    }
+    </details>
+    @if (ShowDescription && Selected is { Description.Length: > 0 } choice)
+    {
+        <p class="muted skill-description">@choice.Description</p>
+    }
+    @if (Selected is { Available: false })
+    {
+        <p class="muted">This existing value is retained for review.
+            @if (Selected.Phase is not null)
+            {
+                <span>New skill bonuses require supported passive effects.
+                    Online, active and targeted module effects cannot be added to a skill.</span>
+            }
+        </p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SkillEditorOption> Options { get; set; } = [];
+    [Parameter, EditorRequired] public string Label { get; set; } = "Choice";
+    [Parameter] public string EmptyLabel { get; set; } = "Choose…";
+    [Parameter] public bool ShowDescription { get; set; } = true;
+    [Parameter] public bool IncludeId { get; set; }
+    private string Caption(SkillEditorOption option) =>
+        (option.Name.Length > 72 ? option.Name[..68] + "…" : option.Name)
+            + (IncludeId || option.Name.Length > 72 ? $" · {option.Id}" : "");
+    private IReadOnlyList<SkillEditorOption>? PreviousOptions;
+    private IReadOnlyDictionary<int, SkillEditorOption> ById = new Dictionary<int, SkillEditorOption>();
+    private string Search = "";
+    private IReadOnlyList<SkillEditorOption>? MatchedOptions;
+    private string? MatchedSearch;
+    private int? MatchedId;
+    private int? SelectedId => int.TryParse(CurrentValueAsString, CultureInfo.InvariantCulture, out int id)
+        && (id != 0 || typeof(TValue) != typeof(int)) ? id : null;
+    private SkillEditorOption? Selected => SelectedId is int id
+        ? ById.GetValueOrDefault(id) ?? new(id, $"Existing value {id}", "This value is retained until you choose a replacement.", false)
+        : null;
+    private IReadOnlyList<SkillEditorOption> Matches = [];
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(PreviousOptions, Options))
+        {
+            PreviousOptions = Options;
+            ById = SkillChoiceSearch.Index(Options);
+        }
+        Match();
+    }
+
+    protected void SearchChanged(ChangeEventArgs args)
+    {
+        Search = args.Value?.ToString() ?? "";
+        Match();
+    }
+
+    protected void ChooseMatch(SkillEditorOption option)
+    {
+        CurrentValueAsString = option.Id.ToString(CultureInfo.InvariantCulture);
+        Search = "";
+        Match();
+    }
+
+    private void Match()
+    {
+        if (ReferenceEquals(MatchedOptions, Options) && MatchedSearch == Search && MatchedId == SelectedId)
+        {
+            return;
+        }
+        MatchedOptions = Options;
+        MatchedSearch = Search;
+        MatchedId = SelectedId;
+        Matches = SkillChoiceSearch.Find(Options, Search, SelectedId);
+    }
+
+    protected override string? FormatValueAsString(TValue? value) => typeof(TValue) == typeof(int) && value is 0
+        ? "" : base.FormatValueAsString(value);
+
+    protected override bool TryParseValueFromString(string? value, out TValue result, [NotNullWhen(false)] out string? validationErrorMessage)
+    {
+        // A required integer choice uses zero for its empty state; nullable choices retain null.
+        if (BindConverter.TryConvertTo(value is "" && typeof(TValue) == typeof(int) ? "0" : value, CultureInfo.InvariantCulture, out result!))
+        {
+            validationErrorMessage = null;
+            return true;
+        }
+        validationErrorMessage = $"Choose {Label.ToLowerInvariant()} from the list.";
+        return false;
+    }
+}

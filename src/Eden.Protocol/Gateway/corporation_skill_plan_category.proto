@@ -1,0 +1,8 @@
+syntax = "proto3";
+package eve_public.corporation.skill.plan.category;
+option csharp_namespace = "Eden.Protocol.Gateway.CorporationSkillPlan.Category";
+
+// Build 3662168 eve_public/corporation/skill/plan/category.proto.
+message Identifier {
+  bytes uuid = 1;
+}

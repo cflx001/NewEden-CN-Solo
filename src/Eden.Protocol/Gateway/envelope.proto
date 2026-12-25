@@ -1,0 +1,92 @@
+syntax = "proto3";
+package eve_public;
+option csharp_namespace = "Eden.Protocol.Gateway";
+
+import "google/protobuf/any.proto";
+import "google/protobuf/timestamp.proto";
+
+// Build 3662168's public request broker multiplexes payloads by their Any type.
+message Request {
+  bytes correlation_uuid = 2;
+  google.protobuf.Any payload = 3;
+  bytes application_instance_uuid = 5;
+  AuthoritativeContext authoritative_context = 6;
+}
+
+// Build 3662168 public_pb2.pyj. These client-supplied context fields are
+// projections, not credentials; gateway authentication comes from the bearer token.
+message AuthoritativeContext {
+  google.protobuf.Timestamp received = 1;
+  IPAddress ip_address = 2;
+  string tenant = 3;
+  oneof user {
+    bool no_authenticated_user = 4;
+    AuthenticatedUser authenticated_user = 5;
+  }
+  oneof character {
+    bool no_active_character = 6 [deprecated = true];
+    CharacterIdentifier active_character = 7 [deprecated = true];
+  }
+  bytes gateway_instance_uuid = 8;
+  oneof active_identity {
+    bool no_active_identity = 9;
+    ActiveIdentity identity = 10;
+  }
+}
+
+message IPAddress {
+  oneof version {
+    fixed32 v4 = 1;
+    bytes v6 = 2;
+  }
+}
+
+message AuthenticatedUser {
+  int64 sequential = 1;
+}
+
+message ActiveIdentity {
+  CharacterIdentifier character = 1;
+}
+
+message CharacterIdentifier {
+  uint32 sequential = 1;
+}
+
+message Page {
+  uint32 size = 1;
+  string token = 2;
+}
+
+message NextPage {
+  string token = 1;
+}
+
+message Response {
+  google.protobuf.Timestamp dispatched = 1;
+  bytes correlation_uuid = 2;
+  uint32 status_code = 3;
+  string status_message = 4;
+  google.protobuf.Any payload = 5;
+  string internal_origin = 6;
+  bytes application_instance_uuid = 7;
+  bytes gateway_instance_uuid = 8;
+}
+
+// The local gateway accepts the event stream and keeps notice subscribers connected.
+message Event {}
+message Notice {
+  google.protobuf.Timestamp dispatched = 1;
+  bytes uuid = 2;
+  string internal_origin = 3;
+  string tenant = 4;
+  google.protobuf.Any payload = 5;
+  TargetGroup target_group = 6;
+
+  message TargetGroup {
+    oneof group {
+      uint32 character = 4;
+      uint32 corporation = 5;
+    }
+  }
+}

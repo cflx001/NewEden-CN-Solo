@@ -1,0 +1,60 @@
+syntax = "proto3";
+package eve_public.cosmetic.structure.paintwork.license.api;
+option csharp_namespace = "Eden.Protocol.Gateway.StructurePaintwork.License.Api";
+
+import "cosmetic_structure_paintwork.proto";
+import "cosmetic_structure_paintwork_license.proto";
+import "corporation_loyalty.proto";
+import "structure_type.proto";
+import "freelance_structure_structure.proto";
+import "google/protobuf/duration.proto";
+
+// Build 3662168 eve_public/cosmetic/structure/paintwork/license/api/api.proto.
+message IssueRequest {
+  .eve_public.cosmetic.structure.paintwork.SlotConfiguration paintwork = 1;
+  google.protobuf.Duration duration = 2;
+  repeated .eve_public.structure.Identifier structures = 3;
+}
+
+message IssueResponse {
+  message LicenseStructure {
+    .eve_public.cosmetic.structure.paintwork.license.Identifier id = 1;
+    .eve_public.cosmetic.structure.paintwork.license.Attributes attributes = 2;
+    .eve_public.structure.Identifier structure = 3;
+  }
+
+  repeated LicenseStructure licenses = 1;
+}
+
+message RevokeRequest {
+  .eve_public.cosmetic.structure.paintwork.license.Identifier license = 1;
+}
+message RevokeResponse {}
+
+message GetCatalogueRequest {}
+message GetCatalogueResponse {
+  message Item {
+    .eve_public.structuretype.Identifier structure_type = 1;
+    google.protobuf.Duration duration = 2;
+    .eve_public.corporation.loyalty.Points price = 3;
+  }
+
+  repeated Item items = 1;
+}
+
+message GetRequest {
+  .eve_public.cosmetic.structure.paintwork.license.Identifier id = 1;
+}
+message GetResponse {
+  .eve_public.cosmetic.structure.paintwork.license.Attributes attributes = 2;
+}
+
+message GetAllOwnedByCorporationRequest {}
+message GetAllOwnedByCorporationResponse {
+  message License {
+    .eve_public.cosmetic.structure.paintwork.license.Identifier identifier = 1;
+    .eve_public.cosmetic.structure.paintwork.license.Attributes attributes = 2;
+  }
+
+  repeated License licenses = 1;
+}

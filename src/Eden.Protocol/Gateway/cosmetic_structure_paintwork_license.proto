@@ -1,0 +1,22 @@
+syntax = "proto3";
+package eve_public.cosmetic.structure.paintwork.license;
+option csharp_namespace = "Eden.Protocol.Gateway.Cosmetic.StructurePaintwork.License";
+
+import "character.proto";
+import "corporation.proto";
+import "freelance_structure_structure.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// Build 3662168 eve_public/cosmetic/structure/paintwork/license/license.proto.
+message Identifier {
+  bytes uuid = 1;
+}
+
+message Attributes {
+  .eve_public.corporation.Identifier corporation = 1;
+  .eve_public.character.Identifier activator = 2;
+  google.protobuf.Timestamp issued = 3;
+  google.protobuf.Duration duration = 4;
+  .eve_public.structure.Identifier structure = 5;
+}

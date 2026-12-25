@@ -44,8 +44,11 @@ jobs:
         run: |
           $version = $env:RELEASE_VERSION
           if ([string]::IsNullOrWhiteSpace($version)) { $version = "dev-$env:GITHUB_RUN_NUMBER" }
-          $arguments = @('-Version', $version, '-Runtime', 'win-x64')
-          if ($env:FRAMEWORK_DEPENDENT -eq 'true') { $arguments += '-FrameworkDependent' }
+          $arguments = @{
+            Version = $version
+            Runtime = 'win-x64'
+          }
+          if ($env:FRAMEWORK_DEPENDENT -eq 'true') { $arguments['FrameworkDependent'] = $true }
           & ./launcher/scripts/build-release.ps1 @arguments
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

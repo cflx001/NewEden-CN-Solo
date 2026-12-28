@@ -941,6 +941,7 @@ scope tested at the time. Add new findings to the owning topic page and link the
 
 ### Inventory and ship ownership
 
+- [Personal hangar batch reads](protocol/inventory.md#personal-hangar-batch-reads)
 - [Ship hold filters from native inventory](protocol/inventory.md#ship-hold-filters-from-native-inventory)
 
 - [Capacity and Stack All in direct trades](protocol/inventory.md#capacity-and-stack-all-in-direct-trades)

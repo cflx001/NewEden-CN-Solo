@@ -263,10 +263,33 @@ public sealed class PilotFleetTests
         var names = Assert.IsType<List<object?>>(locations[1]).Cast<object?[]>().ToArray();
         Assert.Equal(2, names.Length);
         var previous = Assert.Single(names, row => Equals(row[0], pilot.ShipId));
-        Assert.Equal(pilot.ShipName, previous[1]);
+        Assert.Equal(pilot.ShipName, Assert.IsType<BlueUnicode>(previous[1]).Value);
         Assert.Equal(pilot.SystemId, previous[2]);
         Assert.NotEmpty(BlueMarshal.Encode(state));
         Assert.Equal(3, Assert.IsType<List<object?>>(Call("@hangar", "List")).Count);
+        var hangarRef = Assert.IsType<BlueObjectReference>(Call("invbroker", "GetInventory", (long)InventoryContainerId.Hangar));
+        string hangar = context.ResolveReference(hangarRef.Id)!;
+        Assert.Equal("@hangar", hangar);
+        var rows = Assert.IsType<List<object?>>(Call(hangar, "List", (long)InventoryFlag.Hangar));
+        Assert.Equal(3, rows.Count);
+        List<object?> Batch(params long[] requested) =>
+            Assert.IsType<List<object?>>(
+                router.CallWire(
+                    context,
+                    hangar,
+                    "ListByFlags",
+                    Array.Empty<object?>(),
+                    _ => { },
+                    new() { ["flags"] = requested.Cast<object?>().ToList() }
+                )
+            );
+        Assert.Equal(BlueMarshal.Encode(rows), BlueMarshal.Encode(Batch((long)InventoryFlag.Hangar)));
+        Assert.Equal(
+            BlueMarshal.Encode(rows),
+            BlueMarshal.Encode(Batch((long)InventoryFlag.Hangar, (long)InventoryFlag.AssetSafety, (long)InventoryFlag.Hangar))
+        );
+        Assert.Empty(Batch((long)InventoryFlag.Cargo));
+        Assert.Empty(Batch());
     }
 
     [Fact]

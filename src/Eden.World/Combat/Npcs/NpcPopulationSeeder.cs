@@ -7,6 +7,7 @@ using Eden.Gameplay.Dogma;
 using Eden.Gameplay.Mining;
 using Eden.Infrastructure.Diagnostics;
 using Eden.Infrastructure.Registration;
+using Eden.World.Agents;
 using Eden.World.Catalog;
 using Eden.World.Mining;
 using Eden.World.Runtime.Economy;
@@ -91,15 +92,15 @@ internal sealed partial class NpcPopulationSeeder(
     public void Seed(WorldDbContext world, CatalogDbContext catalog, int systemId, long now) =>
         Seed(new SqlWorldAction(world), catalog, systemId, now);
 
-    public void Seed(WorldAction world, CatalogDbContext catalog, int systemId, long now)
+    internal static void ReconcileLegacyPopulation(WorldAction world, int systemId, long now)
     {
-        RetiredNpcTraffic.Prune(world, systemId, now);
         int rookie = NpcEncounterDefinitions.GuristasRookieType;
-        var legacy = NpcPopulationMember
-            .InSystem(world, systemId)
-            .Where(n => n.Active && (n.TypeId == rookie || n.ExcludedPirate))
-            .ToArray();
-        var retired = legacy.Where(n => n.ExcludedPirate).Select(n => world.Set<WorldNpc>().Find(n.Id)!).ToArray();
+        var legacy = NpcPopulationMember.InSystem(world, systemId).Where(n => n.NeedsPopulationCleanup).ToArray();
+        foreach (var member in legacy.Where(n => n.AnchorKind == NpcAnchorKind.Mission))
+        {
+            PilotMissionStore.RestoreCareerSalvageGuard(world, member.Id, systemId, now);
+        }
+        var retired = legacy.Where(n => n.Active && n.ExcludedPirate).Select(n => world.Set<WorldNpc>().Find(n.Id)!).ToArray();
         foreach (var npc in retired)
         {
             npc.RetiredAt = now;
@@ -133,7 +134,7 @@ internal sealed partial class NpcPopulationSeeder(
         }
         // Production policy retires the old fixture on activation. Tests inject
         // their own seeder, keeping that fixture isolated from normal space.
-        foreach (var member in legacy.Where(n => n.TypeId == rookie))
+        foreach (var member in legacy.Where(n => n.Active && n.TypeId == rookie))
         {
             world.Set<WorldNpc>().Find(member.Id)!.RetiredAt = now;
         }
@@ -141,6 +142,12 @@ internal sealed partial class NpcPopulationSeeder(
         {
             world.SaveChanges();
         }
+    }
+
+    public void Seed(WorldAction world, CatalogDbContext catalog, int systemId, long now)
+    {
+        RetiredNpcTraffic.Prune(world, systemId, now);
+        ReconcileLegacyPopulation(world, systemId, now);
         bool incursion = IncursionRoamingPopulation.Reconcile(world, catalog, systemId, now);
         var system = catalog.FindSystem(systemId);
         if (system is null)

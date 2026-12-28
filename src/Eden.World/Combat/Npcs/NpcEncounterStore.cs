@@ -179,15 +179,14 @@ internal sealed class NpcEncounterStore(
         bool replacesBeltPirates = IncursionStore.MayHaveSite(system, now);
         var npcs = members
             .Where(n =>
-                n.Active
-                && (
-                    NpcPopulationRules.IsMining(n.Role)
-                    || n.Role == NpcRole.Convoy
-                    || NpcPopulationRules.IsIncursionPatrol(n.AnchorKind)
-                    || replacesBeltPirates && IncursionRoamingPopulation.IsNativeBeltPirate(n)
-                    || n.TypeId == NpcEncounterDefinitions.GuristasRookieType
-                    || n.ExcludedPirate
-                )
+                n.NeedsPopulationCleanup
+                || n.Active
+                    && (
+                        NpcPopulationRules.IsMining(n.Role)
+                        || n.Role == NpcRole.Convoy
+                        || NpcPopulationRules.IsIncursionPatrol(n.AnchorKind)
+                        || replacesBeltPirates && IncursionRoamingPopulation.IsNativeBeltPirate(n)
+                    )
             )
             .Select(n => new SimulationResource(SharedSimulationResource.Npc, n.Id))
             .ToArray();

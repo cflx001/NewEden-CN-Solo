@@ -129,6 +129,7 @@ scope tested at the time. Add new findings to the owning topic page and link the
 - [Level-four Mordus Headhunters](protocol/agents.md#level-four-mordus-headhunters--november-23-2026)
 - [Station Event agent availability](protocol/agents.md#station-event-agent-availability--november-23-2026)
 - [Epic arc chains](protocol/agents.md#epic-arc-chains--november-22-2026)
+- [Career salvage guards](protocol/agents.md#career-salvage-guards)
 - [Career agent chains](protocol/agents.md#career-agent-chains--november-22-2026)
 - [Mission gap expansion](protocol/agents.md#mission-gap-expansion--november-22-2026)
 - [Level-three Blockade variants](protocol/agents.md#level-three-blockade-variants--november-23-2026)

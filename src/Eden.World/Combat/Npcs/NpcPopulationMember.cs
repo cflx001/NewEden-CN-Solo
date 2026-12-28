@@ -18,6 +18,13 @@ internal readonly record struct NpcPopulationMember(
 )
 {
     internal bool Active => DestroyedAt is null && RetiredAt is null;
+
+    // Population cleanup owns legacy test spawns, not actors placed by mission waves.
+    internal bool NeedsPopulationCleanup =>
+        AnchorKind == NpcAnchorKind.Mission
+            ? TypeId == NpcEncounterDefinitions.GuristasRookieType && Role == NpcRole.Pirate && RetiredAt is not null && DestroyedAt is null
+            : Active && (TypeId == NpcEncounterDefinitions.GuristasRookieType || ExcludedPirate);
+
     internal bool ExcludedPirate => Role == NpcRole.Pirate && ExcludedType(TypeId, AnchorKind);
 
     private static bool ExcludedType(int type, NpcAnchorKind anchor) =>

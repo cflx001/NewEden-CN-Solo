@@ -17,6 +17,7 @@ using Eden.Protocol.Tests.Fixtures;
 using Eden.Server;
 using Eden.World.Agents;
 using Eden.World.Catalog;
+using Eden.World.Combat.Npcs;
 using Eden.World.Industry;
 using Eden.World.Runtime;
 using Eden.World.Storage;
@@ -139,6 +140,29 @@ public sealed class CareerIndustryTests
         var room = f.Missions.Sites(mission.SystemId).OrderBy(site => site.RoomId).Last();
         Assert.DoesNotContain(room.Objects, obj => obj.TypeId == CivilianTransportWreck);
         f.Missions.Arrive(mission.SystemId, room.Position);
+        var guard = Assert.Single(Actors(live, mission.Id));
+        Assert.Equal(NpcEncounterDefinitions.GuristasRookieType, guard.TypeId);
+        void RefreshPopulation()
+        {
+            using var world = live.Economy.Begin(
+                new(systems: [mission.SystemId], resources: [new(SharedSimulationResource.Npc, guard.Id)])
+            );
+            NpcPopulationSeeder.ReconcileLegacyPopulation(world, mission.SystemId, f.Clock.Now);
+            world.Commit();
+        }
+        if (occupiedSource)
+        {
+            using var world = live.Economy.Begin(
+                new(systems: [mission.SystemId], resources: [new(SharedSimulationResource.Npc, guard.Id)])
+            );
+            world.Set<WorldNpc>().Find(guard.Id)!.RetiredAt = f.Clock.Now;
+            world.Commit();
+        }
+        RefreshPopulation();
+        RefreshPopulation();
+        var active = Assert.Single(Actors(live, mission.Id));
+        Assert.Equal(guard.Id, active.Id);
+        Assert.Null(active.RetiredAt);
         Move(f, mission, new(wreck.X, wreck.Y, wreck.Z));
         var information = f.Services.GetRequiredService<IPilotInformation>();
         var locked = new HashSet<long> { wreckId };
@@ -146,7 +170,9 @@ public sealed class CareerIndustryTests
             information.Begin(MissionFixture.PilotId, module, DogmaEffect.Salvaging, wreckId, locked, f.Clock.Now)
         );
         Assert.Contains("Defeat the guards", error.Message);
-        f.Kill(Assert.Single(Actors(live, mission.Id)).Id);
+        f.Kill(guard.Id);
+        RefreshPopulation();
+        Assert.Empty(Actors(live, mission.Id));
         Assert.False(f.Missions.Current(MissionFixture.PilotId, agent.Id)!.ObjectiveComplete);
         var salvage = information.Begin(MissionFixture.PilotId, module, DogmaEffect.Salvaging, wreckId, locked, f.Clock.Now);
         f.Clock.UtcNow = DateTimeOffset.FromFileTime(salvage.Cycle.ReadyAt);

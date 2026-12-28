@@ -2383,6 +2383,28 @@ The older EVE.js 261108.1 comparison includes career content pack 1.4.4, `career
 `ceb0fd7e10dd61d67a98a9e3831e5f6577623366c00136d3c54078d1a7efd3d0`. It corroborates encounter roles and progression.
 The pinned catalog supplies Eden's bindings.
 
+### Career salvage guards
+
+Build 3662168 career records in `career-missions-3662168.json` bind mission 3181, room 14708, to one Guristas
+Rookie (30380) guarding salvage object 640593. See the
+[Entrepreneur walkthrough](https://wiki.eveuniversity.org/Industrialist_(Entrepreneur)) (pinned revision 214335).
+The same type also identifies a legacy population fixture. Retiring the guard leaves its required mission member
+without a destruction timestamp, permanently blocking the civilian salvager.
+
+Population cleanup skips active mission actors. For previously affected saves a population refresh can reactivate
+an undestroyed retired Rookie tied to a required member of an accepted, incomplete, unexpired career salvage mission
+with its own unsalvaged wreck in that system. This reuses the original NPC and resets its motion timestamp.
+The normal kill and salvage checks still apply.
+
+**Automated validation.** On upstream 3070326 with this change, both cases of
+`CareerIndustryTests.CivilianSalvagerRecoversOneBlackBoxFromTheGuardedCareerWreck` passed in 26.19 seconds
+after a 74.24-second build. The career industry, population, encounter, guard and population frame filters
+passed 55 tests in 84.93 seconds after a 4.39-second build.
+
+**Live acceptance.** Not performed; agent client testing is disabled.
+
+**Optional maintainer checks.** Revisit the transport wreck, destroy the guard and recover the black box.
+
 ### Career mission dialog setting
 
 The stock Window Manager sends `machoNet.SetGlobalConfigValue` with keyword `key='new_mission_giver_enabled'` and

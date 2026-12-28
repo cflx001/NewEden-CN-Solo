@@ -81,6 +81,30 @@ internal sealed partial class PilotMissionStore
         );
     }
 
+    // Older population refreshes retired the required Guristas Rookie as if it were a test spawn.
+    // Keep the same identity, damage and mission membership. Never turn a retirement into kill credit.
+    internal static void RestoreCareerSalvageGuard(WorldAction world, long npcId, int systemId, long now)
+    {
+        if (
+            world.Set<SavedMissionMember>().Find(npcId) is not { Required: true } member
+            || world.Set<SavedMission>().Find(member.MissionId) is not { State: MissionState.Accepted, ObjectiveComplete: false } mission
+            || mission.SystemId != systemId
+            || mission.ExpiresAt <= now
+            || !MissionCatalog.IsCareerSalvage(mission.MissionId)
+            || world.Set<WorldWreck>().Find(MissionSalvageRules.WreckId(mission.Id)) is not { SalvagedAt: null } wreck
+            || wreck.OwnerId != mission.PilotId
+            || wreck.SystemId != systemId
+            || world.Set<WorldNpc>().Find(npcId) is not { DestroyedAt: null, RetiredAt: not null } guard
+            || guard.EncounterId != MissionRules.FirstSiteId + mission.Id
+            || guard.ExpiresAt <= now
+        )
+        {
+            return;
+        }
+        guard.RetiredAt = null;
+        guard.MotionAt = now;
+    }
+
     internal static SavedMission RequireCareerSalvage(WorldAction world, long pilotId, long wreckId, long now)
     {
         if (

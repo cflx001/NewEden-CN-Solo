@@ -8,6 +8,7 @@ These records preserve milestone evidence and historical observations. Dates, sc
 
 ## Contents
 
+- [Personal hangar batch reads](#personal-hangar-batch-reads)
 - [Ship hold filters from native inventory](#ship-hold-filters-from-native-inventory)
 - [Decoding inventory fragments](#decoding-inventory-fragments)
 - [Anchoring secure cargo containers](#anchoring-secure-cargo-containers)
@@ -1721,6 +1722,26 @@ zero warnings or errors. `NativeTradeCapacityAndStackAllPreserveBothSidesAndOrig
 capacity reply, assembled volume, participant boundaries, stale manifests, and settlement of previously merged
 source stacks. `NativeTradeStackAllConsolidatesVaultOffersBeforeConsent` verifies staged vault balances and final
 settlement. The route classifier passed all 21 cases and recognizes both trade methods as ordinary handler candidates.
+
+## Personal hangar batch reads
+
+In build 3662168, `eve/client/script/environment/invCache.pyj` in the pinned archive constructs a list of flags missing
+from the cache and calls `moniker.ListByFlags(flags=uncachedFlags)` at offsets 80-95. A personal hangar obtained from
+`invbroker.GetInventory` needs this read during docking. An already primed cache can skip the call.
+
+The personal hangar uses the same docked location and ownership checks for single and batched reads. It returns native
+inventory rows once per requested flag, including assembled ships, local asset safety wraps and explicit structure
+deliveries through their respective providers. An empty request returns an empty list. Ship and office bindings retain
+their own access checks.
+
+**Automated validation.** `PilotFleetTests.NativeAssemblyBoardingAndBoundInventoriesKeepDistinctShipIdentities`
+reproduced an unsupported call before the fix. The repaired route matched the encoded single-flag reply, handled repeated
+flags and excluded ship cargo. The focused test passed in 11.98 seconds after a 29.01-second build. The related fleet,
+hangar startup and asset safety filters passed 32 tests in 22.04 seconds after a 2.19-second build.
+
+**Live acceptance.** Not performed; agent client testing is disabled.
+
+**Optional maintainer checks.** Dock and open the personal ship and item hangars before and after boarding another hull.
 
 ## Ship hold filters from native inventory
 

@@ -1195,7 +1195,18 @@ internal sealed class PanelWindow : Form
         _bar.Enabled = false;
         try
         {
-            _state.Text = cmd == "stop" ? "正在保存并停服…" : "正在连接，请稍候…";
+            _state.Text = cmd switch
+            {
+                "stop" => "正在保存并停服…",
+                "play" => "正在启动游戏…",
+                "start" => "正在启动服务端…",
+                _ => "正在检查管理后台…",
+            };
+            if (!_browser.Visible)
+            {
+                _status.Text = _state.Text;
+            }
+            bool commandSucceeded = false;
             if (cmd != "refresh")
             {
                 string controlExe = ControlExe;
@@ -1203,13 +1214,31 @@ internal sealed class PanelWindow : Form
                 {
                     MessageBox.Show(this, $"找不到控制程序：{controlExe}");
                 }
-                else if (await RunAsync(controlExe, cmd + " quiet") != 0)
+                else
                 {
-                    MessageBox.Show(this, "操作未成功，请查看程序目录内的 control.log。");
+                    int exitCode = await RunAsync(controlExe, cmd + " quiet");
+                    commandSucceeded = exitCode == 0;
+                    if (exitCode != 0)
+                    {
+                        MessageBox.Show(this, "操作未成功，请查看程序目录内的 control.log。");
+                    }
                 }
             }
 
-            if (await TrustedAsync())
+            bool started = commandSucceeded && cmd is ("start" or "play");
+            if (started)
+            {
+                _state.Text = "正在连接管理后台…";
+                _status.Text = _state.Text;
+            }
+            bool trusted = await TrustedAsync();
+            // The game port can be ready before the administration listener.
+            for (int retry = 0; started && !trusted && retry < 3; retry++)
+            {
+                await Task.Delay(1000);
+                trusted = await TrustedAsync();
+            }
+            if (trusted)
             {
                 _state.Text = "●  服务运行中";
                 if (cmd == "refresh" || !_browser.Visible || _browser.Source is null)
@@ -1223,13 +1252,16 @@ internal sealed class PanelWindow : Form
             {
                 _browser.Visible = false;
                 _status.Visible = true;
-                _status.Text = "服务已关闭。点击「开服」进入管理后台，或点击「启动游戏」自动开服。";
-                _state.Text = "○  已停服";
+                _status.Text = started
+                    ? "启动已完成，但管理后台尚未连接。请稍后点击「刷新后台」。"
+                    : "未连接到管理后台。已开服请点击「刷新后台」，否则请点击「开服」或「启动游戏」。";
+                _state.Text = commandSucceeded && cmd == "stop" ? "○  已停服" : "○  后台未连接";
             }
         }
         catch (Exception ex)
         {
             _state.Text = "操作失败";
+            _status.Text = "操作失败，请检查 control.log 或点击「刷新后台」。";
             MessageBox.Show(this, ex.Message);
         }
         finally
@@ -1245,24 +1277,13 @@ internal sealed class PanelWindow : Form
 
     private static async Task<int> RunAsync(string path, string arguments)
     {
-        using Process? proc = Process.Start(
-            new ProcessStartInfo(path, arguments)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            }
-        );
+        // EdenControl logs to control.log. Descendants can keep redirected pipes open for the entire game session.
+        using Process? proc = Process.Start(new ProcessStartInfo(path, arguments) { UseShellExecute = false, CreateNoWindow = true });
         if (proc is null)
         {
             return 1;
         }
-        Task<string> stdout = proc.StandardOutput.ReadToEndAsync();
-        Task<string> stderr = proc.StandardError.ReadToEndAsync();
         await proc.WaitForExitAsync();
-        _ = await stdout;
-        _ = await stderr;
         return proc.ExitCode;
     }
 

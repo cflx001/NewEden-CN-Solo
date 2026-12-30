@@ -362,6 +362,15 @@ internal sealed partial class MilitiaComplexStore(
             var pilot = ordered[i].Pilot;
             long vp = MilitiaProgressionRules.Share(gained, i, ordered.Length);
             MilitiaProgressionStore.Record(world, pilot, faction, new(0, vp), now);
+            if (site.Profile.Variant.Family == MilitiaComplexFamily.Scout)
+            {
+                Characters.CareerProgramStore.Increment(
+                    world,
+                    pilot.Id,
+                    offense ? Eden.Gameplay.Characters.CareerMetric.Capture : Eden.Gameplay.Characters.CareerMetric.Defend,
+                    1
+                );
+            }
             ProjectContributions.Record(
                 world,
                 catalog,

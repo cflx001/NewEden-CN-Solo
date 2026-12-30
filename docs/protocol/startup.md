@@ -670,14 +670,13 @@ unhandled payment-schedule detail (`eve_public.payment.schedule.api.GetRequest`)
 
 The capture also shows that empty career-goal definitions and progress are not valid substitutes for service data.
 The client assumes a career-path goal definition exists for path 4, then dereferences its `goal_id`; an empty
-definitions response therefore produces an `AttributeError`. Both career-goal reads now remain explicitly
-unsupported until Eden can provide native definitions and per-character progress.
+definitions response therefore produces an `AttributeError`. Both reads originally remained unsupported. See [AIR Career Program](#air-career-program) for the solo implementation.
 
 The November 29 LogLite export (rows 7873 and 7877) traces the definition request from the Opportunities board's
 login-time `PlayerRelevanceProfile._build_profile` through `_get_score_from_acp`. The December 4 screenshot shows the
 same career-goals error. Eden's signed login adapter supplies the native default score of one for each of the four
 career tags to that Opportunities function. The board still builds and updates its profile through native code.
-Career Portal requests remain explicitly unsupported. Build **3662168** `jobboard/client/relevance_profile.pyj`
+This earlier adapter only addresses the Opportunities board. Build **3662168** `jobboard/client/relevance_profile.pyj`
 (`7cae5e93b2c6`) supplies the default and confirms the dependency. EVE.js **261130.2** retired its 24.01 career-goal
 service after moving career progression into the 24.02 achievement system.
 [AIR Career Program](https://wiki.eveuniversity.org/AIR_Career_Program)
@@ -867,3 +866,25 @@ issuing transaction. Both credentials are rejected at the exact advertised deadl
 `LauncherAccountTests.RefreshedAccessExpiresAtTheRememberedSessionDeadline` checks the final second of a remembered session.
 `LauncherApiTests.LaunchReplyReportsTheExactTicketDeadlineNearSessionExpiry` submits an original build 3662168 manifest prefix
 and checks ticket consumption on either side of the deadline.
+
+## AIR Career Program
+
+The solo branch based on 3070326 implements public career.goal.api definitions, character progress, labeled claims
+and absolute progress or completion notices. The field numbers come from the build 3662168 public career goal
+descriptors. The client goal controller expects four path goals, overall milestones and nonempty groups.
+Goal titles, descriptions and Aura hints use the three 188-entry localization runs starting at 601356.
+The client reads the Aura ID as an integer. Stable local IDs and reward amounts are local policy.
+
+The threshold schedule follows the [older AIR rules](https://wiki.eveuniversity.org/AIR_Career_Program).
+The resident ledger records milestones and claim timestamps alongside gameplay changes. Historical queries
+use saved evidence and retain high-water marks. Character selection and ownership are required for progress
+and claims. Notices compare successive observations at 15-second intervals.
+
+**Automated validation** on the PR branch. CareerProgramRestoresProgressAndRejectsDuplicateClaims passed in 8.92 s
+after a 21.31 s build. The related gateway, career agent, travel, duel and reprocessing filters passed 74 tests in
+22.08 s after a 1.74 s build. Individual activity parity and client rendering remain unverified.
+
+**Live acceptance** Not performed; agent client testing is disabled.
+
+**Optional maintainer checks** Open all four paths with an existing character, claim an earned milestone and check
+that the same reward is unavailable after reconnecting.

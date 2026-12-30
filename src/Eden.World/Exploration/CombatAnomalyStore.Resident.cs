@@ -19,6 +19,21 @@ internal sealed partial class CombatAnomalyStore
 
     internal static void Killed(WorldAction world, CatalogDbContext catalog, WorldNpc npc, long now, long pilot = 0)
     {
+        var site = world.Set<WorldCombatAnomaly>().Find(npc.EncounterId);
+        bool open = site is { CompletedAt: null };
+        ResolveKill(world, catalog, npc, now, pilot);
+        if (open && pilot > 0)
+        {
+            Characters.CareerProgramStore.Site(world, pilot, npc.EncounterId);
+            if (site!.CompletedAt != null)
+            {
+                Characters.CareerProgramStore.Increment(world, pilot, Eden.Gameplay.Characters.CareerMetric.CombatWin, 1);
+            }
+        }
+    }
+
+    private static void ResolveKill(WorldAction world, CatalogDbContext catalog, WorldNpc npc, long now, long pilot)
+    {
         if (npc.AnchorKind is not (NpcAnchorKind.Anomaly or NpcAnchorKind.Incursion))
         {
             return;

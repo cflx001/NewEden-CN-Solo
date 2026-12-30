@@ -107,6 +107,7 @@ internal sealed partial class PilotGateTravelStore
         SqliteWorld.SetPosition(world, catalog, shipId, arrival, gate.DestinationSystemId, now);
         Eden.World.Propulsion.GateCloakPersistence.Start(world, shipId, now);
         MapStatisticsStore.Record(world, gate.DestinationSystemId, now, MapActivityKind.Jump);
+        Characters.CareerProgramStore.Jump(world, catalog, pilot.Id, gate.DestinationSystemId);
         return new(pilot.AccountId, arrival, SystemObjects.FindSystem(catalog, gate.DestinationSystemId));
     }
 

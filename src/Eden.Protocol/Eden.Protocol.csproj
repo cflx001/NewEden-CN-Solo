@@ -55,7 +55,7 @@
     <Protobuf Include="Gateway/ship_*logo_entitlement.proto;Gateway/ship_logo_fitting.proto" ProtoRoot="Gateway" GrpcServices="None" />
     <Protobuf Include="Gateway/stargate_lock*.proto" ProtoRoot="Gateway" GrpcServices="None" />
     <Protobuf Include="Gateway/structure_paintwork*.proto" ProtoRoot="Gateway" GrpcServices="None" />
-    <Protobuf Include="Gateway/achievement_score.proto" ProtoRoot="Gateway" GrpcServices="None" />
+    <Protobuf Include="Gateway/achievement_score.proto;Gateway/career_goal.proto" ProtoRoot="Gateway" GrpcServices="None" />
     <Protobuf Include="Gateway/corporation_palette.proto" ProtoRoot="Gateway" GrpcServices="None" />
     <Protobuf Include="Gateway/ship_skin_*.proto" ProtoRoot="Gateway" GrpcServices="None" />
     <Protobuf Include="Gateway/ship_skin_license_requests.proto" ProtoRoot="Gateway" GrpcServices="None" />

@@ -201,6 +201,10 @@ internal sealed partial class AbyssalStore(
         var participant =
             transaction.Set<SavedAbyssalParticipant>().Find(pilotId)
             ?? transaction.Add(new SavedAbyssalParticipant { PilotId = pilotId }).Entity;
+        if (run.Tier == 0)
+        {
+            Eden.World.Characters.CareerProgramStore.Increment(transaction, pilotId, Eden.Gameplay.Characters.CareerMetric.AbyssEnter, 1);
+        }
         participant.RunId = run.Id;
         participant.ShipId = shipId;
         participant.Finished = false;
@@ -323,6 +327,15 @@ internal sealed partial class AbyssalStore(
             participant.OutsideSince = 0;
             if (room + 1 == AbyssalRules.RoomCount)
             {
+                if (run.Tier == 0)
+                {
+                    Eden.World.Characters.CareerProgramStore.Increment(
+                        transaction,
+                        pilotId,
+                        Eden.Gameplay.Characters.CareerMetric.AbyssFinish,
+                        1
+                    );
+                }
                 participant.Finished = true;
                 ApplyReturnFlag(transaction, catalog, run, pilotId);
                 PilotProbeScanningStore.RecoverForTravel(transaction, catalog, pilotId, shipId, run.SystemId, Now);

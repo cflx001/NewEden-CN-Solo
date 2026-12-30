@@ -205,6 +205,7 @@ internal sealed class NoticeStream(GatewayRequests requests, IGatewayAuthenticat
                             .Concat(requests.FreelanceProjectNotices(account))
                             .Concat(requests.SovereigntyNotices(account))
                             .Concat(requests.FactionActivityNotices(account))
+                            .Concat(requests.CareerNotices(account))
                             .Concat(requests.ShipSkinNotices(account, skinNotices))
                     )
                     {

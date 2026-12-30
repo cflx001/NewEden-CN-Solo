@@ -274,7 +274,12 @@ internal sealed class PilotReprocessingStore(WorldDatabase database, TimeProvide
         else
         {
             (stationEfficiency, skills) = ProcessingBonuses(
-                world, catalog, pilot.Id, item.TypeId, stationEfficiency, augmentationMultiplier
+                world,
+                catalog,
+                pilot.Id,
+                item.TypeId,
+                stationEfficiency,
+                augmentationMultiplier
             );
         }
         var input = new ReprocessingInput(
@@ -503,6 +508,11 @@ internal sealed class PilotReprocessingStore(WorldDatabase database, TimeProvide
             }
         }
         long cost = batch.Sum(entry => entry.Quote.CostCents);
+        foreach (var entry in batch)
+        {
+            Characters.CareerProgramStore.Refine(world, pilotId, entry.Quote.TypeId, entry.Quote.QuantityToProcess);
+        }
+
         long? balance = null;
         if (cost > 0)
         {

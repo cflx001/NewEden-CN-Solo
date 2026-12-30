@@ -23,6 +23,7 @@ internal static partial class ProjectContributions
 
     internal static void Record(WorldAction world, CatalogDbContext catalog, ProjectContribution contribution, long now)
     {
+        Characters.CareerProgramStore.Record(world, catalog, contribution);
         if (contribution.Quantity > 0 && HasCandidates(world, contribution.CharacterId, contribution.Kind, now))
         {
             RecordEnriched(world, catalog, contribution, now);
@@ -99,6 +100,17 @@ internal static partial class ProjectContributions
         long now
     )
     {
+        if (source.Id != target.Id && kind is (RemoteRepairKind.Shield or RemoteRepairKind.Armor))
+        {
+            Eden.World.Characters.CareerProgramStore.Increment(
+                world,
+                source.Id,
+                kind == RemoteRepairKind.Shield
+                    ? Eden.Gameplay.Characters.CareerMetric.Shield
+                    : Eden.Gameplay.Characters.CareerMetric.Armor,
+                (long)restored
+            );
+        }
         if (kind is RemoteRepairKind.Shield or RemoteRepairKind.Armor)
         {
             RecordPilotTarget(

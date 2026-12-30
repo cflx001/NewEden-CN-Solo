@@ -58,7 +58,22 @@ internal sealed record HackingEvents(
             ["strength"] = board.Strength,
         };
 
-    private static List<object?> Inventory(HackingBoard board) =>
+    // Build 3662168 ConstructUtilityElements calls UtilityElementData(index=i, **element).
+    // Only later Update calls accept the mutable slot fields.
+    private static List<object?> InitialInventory(HackingBoard board) =>
+        board
+            .Inventory.Select(u =>
+                (object?)
+                    new Dictionary<string, object?>
+                    {
+                        ["id"] = u.Id,
+                        ["subtype"] = (int)u.Subtype,
+                        ["info"] = null,
+                    }
+            )
+            .ToList();
+
+    private static List<object?> UpdatedInventory(HackingBoard board) =>
         board
             .Inventory.Select(
                 (u, i) =>
@@ -96,7 +111,7 @@ internal sealed record HackingEvents(
                 events.Add(Event(HackingEventId.Created, Tile(tile)));
             }
             var virus = Virus(Current);
-            virus["inventory"] = Inventory(Current);
+            virus["inventory"] = InitialInventory(Current);
             events.Add(Event(HackingEventId.Virus, virus));
             events.Add(Event(HackingEventId.Start, new() { ["moduleTypeID"] = Contact.Module.TypeId, ["targetID"] = Contact.ContainerId }));
         }
@@ -145,7 +160,7 @@ internal sealed record HackingEvents(
                             {
                                 ["coord"] = Coordinate(replacement.Coordinate),
                                 ["replacementObject"] = Tile(replacement),
-                                ["inventory"] = Inventory(Current),
+                                ["inventory"] = UpdatedInventory(Current),
                             }
                         )
                     );

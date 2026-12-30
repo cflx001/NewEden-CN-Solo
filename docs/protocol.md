@@ -935,6 +935,7 @@ scope tested at the time. Add new findings to the owning topic page and link the
 - [first-open range correction](protocol/information.md#directional-scanner-first-open-range-correction-november-8-2026)
 - [Celestial Show Info resource reads, November 9, 2026](protocol/information.md#celestial-show-info-resource-reads--november-9-2026)
 - [Probe launcher undocking crash correction, November 9, 2026](protocol/information.md#probe-launcher-undocking-crash-correction-november-9-2026)
+- [Analyzer window initialization](protocol/information.md#analyzer-window-initialization)
 - [Hacking and archaeology, November 9, 2026](protocol/information.md#hacking-and-archaeology-november-9-2026)
 - [Directional scanner during undocking, November 9, 2026](protocol/information.md#directional-scanner-during-undocking-november-9-2026)
 - [Scanners and salvage operations, November 8, 2026](protocol/information.md#scanners-and-salvage-operations-november-8-2026)

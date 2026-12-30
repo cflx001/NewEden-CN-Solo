@@ -278,6 +278,19 @@ public sealed class HackingRuleTests
                 Assert.Equal(0L, tile["coherence"]);
             }
         }
+        var virus = Assert.IsType<Dictionary<string, object?>>(decoded[^2]);
+        Assert.Equal(3L, virus["eventID"]);
+        var data = Assert.IsType<Dictionary<string, object?>>(virus["eventData"]);
+        var slots = Assert.IsType<List<object?>>(data["inventory"]);
+        Assert.Equal(board.Inventory.Count, slots.Count);
+        for (int i = 0; i < slots.Count; i++)
+        {
+            var slot = Assert.IsType<Dictionary<string, object?>>(slots[i]);
+            Assert.Equal(3, slot.Count);
+            Assert.Equal((long)board.Inventory[i].Id, slot["id"]);
+            Assert.Equal((long)board.Inventory[i].Subtype, slot["subtype"]);
+            Assert.Null(slot["info"]);
+        }
         Assert.Equal(2L, Assert.IsType<Dictionary<string, object?>>(decoded[^1])["eventID"]);
     }
 }

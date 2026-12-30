@@ -969,6 +969,17 @@ Live acceptance: **Not performed; agent client testing is disabled.** The report
 
 Optional maintainer checks: after restarting the updated server, undock normally, launch probes from the fitted launcher, scan, and recover them.
 
+## Analyzer window initialization
+
+Build 3662168 `hackingUISvc.pyj` (archive entry SHA-256 prefix `dd5063796340`) opens the window before
+dispatching turn events. During EVENT_VIRUS_CREATED it enumerates inventory and supplies index itself.
+`hackingUtilityElementData.pyj` (`957e69f741cc`) accepts id, subtype, info and index in its constructor.
+Sending an additional index or update fields interrupts initialization before EVENT_GAME_START reveals the board.
+The initial inventory therefore contains only id, subtype and info. Pickups retain the full update fields.
+
+The exact NativeStartMasksUnexploredObjectsAndRoundTripsTheEventList filter passed all three variants in 5.69 s.
+HackingRuleTests, HackingWorldTests and CareerExplorerTests passed 69 cases in 61.89 s. Client rendering is unverified.
+
 ## Hacking and archaeology, November 9, 2026
 
 Native data and relic analyzers now open the client's hacking minigame against ordinary pirate exploration containers. The supported cohort contains all **ten published static analyzer profiles** in build 3662168, including integrated analyzers and their actual virus coherence, strength, utility slots, range, CPU/power, skill and hull restrictions. Hacking and Archaeology skills, operational hull bonuses and supported analyzer rigs feed the existing fitting graph. Integrated analyzers retain both required-skill contributions. Purloined Sansha equipment retains its Echelon restriction; this milestone does not admit unrelated hull capabilities.

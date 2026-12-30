@@ -58,7 +58,31 @@ internal sealed record HackingEvents(
             ["strength"] = board.Strength,
         };
 
-    private static List<object?> Inventory(HackingBoard board) =>
+    // Build 3662168 UtilityElement.GetHint uses info as amount and totalDuration as turns.
+    private static int? UtilityAmount(HackingSubsystem subtype) =>
+        subtype switch
+        {
+            HackingSubsystem.SelfRepair => HackingRules.RepairPerTurn,
+            HackingSubsystem.SecondaryVector => HackingRules.VectorDamage * HackingRules.UtilityDuration,
+            _ => null,
+        };
+
+    // Build 3662168 ConstructUtilityElements calls UtilityElementData(index=i, **element).
+    // Only later Update calls accept the mutable slot fields.
+    private static List<object?> InitialInventory(HackingBoard board) =>
+        board
+            .Inventory.Select(u =>
+                (object?)
+                    new Dictionary<string, object?>
+                    {
+                        ["id"] = u.Id,
+                        ["subtype"] = (int)u.Subtype,
+                        ["info"] = UtilityAmount(u.Subtype),
+                    }
+            )
+            .ToList();
+
+    private static List<object?> UpdatedInventory(HackingBoard board) =>
         board
             .Inventory.Select(
                 (u, i) =>
@@ -70,8 +94,9 @@ internal sealed record HackingEvents(
                             ["subtype"] = (int)u.Subtype,
                             ["isInUse"] = u.Active,
                             ["durationRemaining"] = u.Remaining,
-                            ["totalDuration"] = HackingRules.UtilityDuration,
-                            ["info"] = null,
+                            ["totalDuration"] =
+                                u.Subtype == HackingSubsystem.Shield ? HackingRules.ShieldHits : HackingRules.UtilityDuration,
+                            ["info"] = UtilityAmount(u.Subtype),
                         }
             )
             .ToList();
@@ -96,7 +121,7 @@ internal sealed record HackingEvents(
                 events.Add(Event(HackingEventId.Created, Tile(tile)));
             }
             var virus = Virus(Current);
-            virus["inventory"] = Inventory(Current);
+            virus["inventory"] = InitialInventory(Current);
             events.Add(Event(HackingEventId.Virus, virus));
             events.Add(Event(HackingEventId.Start, new() { ["moduleTypeID"] = Contact.Module.TypeId, ["targetID"] = Contact.ContainerId }));
         }
@@ -145,7 +170,7 @@ internal sealed record HackingEvents(
                             {
                                 ["coord"] = Coordinate(replacement.Coordinate),
                                 ["replacementObject"] = Tile(replacement),
-                                ["inventory"] = Inventory(Current),
+                                ["inventory"] = UpdatedInventory(Current),
                             }
                         )
                     );

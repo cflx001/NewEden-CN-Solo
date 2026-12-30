@@ -278,6 +278,37 @@ public sealed class HackingRuleTests
                 Assert.Equal(0L, tile["coherence"]);
             }
         }
+        var virus = Assert.IsType<Dictionary<string, object?>>(decoded[^2]);
+        Assert.Equal(3L, virus["eventID"]);
+        var data = Assert.IsType<Dictionary<string, object?>>(virus["eventData"]);
+        var slots = Assert.IsType<List<object?>>(data["inventory"]);
+        Assert.Equal(board.Inventory.Count, slots.Count);
+        for (int i = 0; i < slots.Count; i++)
+        {
+            var slot = Assert.IsType<Dictionary<string, object?>>(slots[i]);
+            Assert.Equal(3, slot.Count);
+            Assert.Equal((long)board.Inventory[i].Id, slot["id"]);
+            Assert.Equal((long)board.Inventory[i].Subtype, slot["subtype"]);
+            Assert.Null(slot["info"]);
+        }
         Assert.Equal(2L, Assert.IsType<Dictionary<string, object?>>(decoded[^1])["eventID"]);
+    }
+
+    [Theory]
+    [InlineData(HackingSubsystem.SelfRepair, 5, 3)]
+    [InlineData(HackingSubsystem.SecondaryVector, 60, 3)]
+    [InlineData(HackingSubsystem.Shield, null, 2)]
+    public void PickupSuppliesNativeUtilityHintNumbers(HackingSubsystem subtype, int? amount, int turns)
+    {
+        var tile = Tile(0);
+        var previous = Board(tile) with { Inventory = [new HackingUtility(100)] };
+        var current = previous with { Inventory = [new HackingUtility(tile.Id, subtype)] };
+        HackingContact contact = new(1, 2, 3, 4, ExplorationKind.Data, new(5, 22177, 10000, 20, 5000, 90, 25, 1), 100, 200, current, 100);
+        var events = Assert.IsType<List<object?>>(BlueMarshal.Decode(BlueMarshal.Encode(new HackingEvents(contact, current, previous))));
+        var pickup = Assert.Single(events.OfType<Dictionary<string, object?>>(), e => Equals(e["eventID"], 200L));
+        var data = Assert.IsType<Dictionary<string, object?>>(pickup["eventData"]);
+        var slot = Assert.IsType<Dictionary<string, object?>>(Assert.Single(Assert.IsType<List<object?>>(data["inventory"])));
+        Assert.Equal((long?)amount, slot["info"]);
+        Assert.Equal((long)turns, slot["totalDuration"]);
     }
 }

@@ -980,6 +980,11 @@ The initial inventory therefore contains only id, subtype and info. Pickups reta
 The exact NativeStartMasksUnexploredObjectsAndRoundTripsTheEventList filter passed all three variants in 5.69 s.
 HackingRuleTests, HackingWorldTests and CareerExplorerTests passed 69 cases in 61.89 s. Client rendering is unverified.
 
+Build 3662168 hackingUtilityElement.pyj passes info and totalDuration as amount and turns to GetByLabel.
+Messages 500222 through 500224 use the per-turn repair amount, total vector damage over the full duration and the
+number of attacks absorbed by the shield. PickupSuppliesNativeUtilityHintNumbers checks the decoded pickup
+event for each of those utilities. The initial constructor arguments stay unchanged.
+
 ## Hacking and archaeology, November 9, 2026
 
 Native data and relic analyzers now open the client's hacking minigame against ordinary pirate exploration containers. The supported cohort contains all **ten published static analyzer profiles** in build 3662168, including integrated analyzers and their actual virus coherence, strength, utility slots, range, CPU/power, skill and hull restrictions. Hacking and Archaeology skills, operational hull bonuses and supported analyzer rigs feed the existing fitting graph. Integrated analyzers retain both required-skill contributions. Purloined Sansha equipment retains its Echelon restriction; this milestone does not admit unrelated hull capabilities.

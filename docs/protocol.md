@@ -1484,6 +1484,8 @@ scope tested at the time. Add new findings to the owning topic page and link the
 
 ### Startup and authentication
 
+- [AIR Career Program](protocol/startup.md#air-career-program)
+
 - [Definition and Neocom startup diagnostics](protocol/startup.md#definition-and-neocom-startup-diagnostics)
 - [Launcher account management](protocol/startup.md#launcher-account-management)
 - [Grouped Alpha login admission](protocol/startup.md#grouped-alpha-login-admission)

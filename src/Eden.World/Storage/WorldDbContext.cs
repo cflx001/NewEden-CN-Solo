@@ -262,6 +262,10 @@ public sealed partial class WorldDbContext(string path) : DbContext
         Eden.World.Chat.ChatModerationSchema.Configure(model);
         Eden.World.Chat.PlayerAbuseReportSchema.Configure(model);
         AccountFeedbackSchema.Configure(model);
+        var career = model.Entity<Eden.Data.World.Characters.SavedCareerProgram>().ToTable("WorldCareerProgram");
+        career.HasKey(row => row.PilotId);
+        career.Property(row => row.PilotId).ValueGeneratedNever();
+        career.HasOne<Pilot>().WithMany().HasForeignKey(row => row.PilotId);
         Eden.World.Support.PetitionSchema.Configure(model);
         Eden.World.Redemption.SeasonalLoginSchema.Configure(model);
         Eden.World.Redemption.DailyLoginSchema.Configure(model);

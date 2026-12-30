@@ -177,6 +177,17 @@ internal sealed partial class PlayerEwarStore(WorldDatabase database, INpcEwarRo
         if (victim.Pilot is { } player)
         {
             CrimewatchPersistence.Player(world, catalog, pilotId, player.Id, system, decision!, now, expires);
+            if (
+                applied != null
+                && module.Effect is DogmaEffect.TargetPainter or DogmaEffect.TrackingDisruptor or DogmaEffect.GuidanceDisruptor
+            )
+            {
+                var metric =
+                    module.Effect == DogmaEffect.TargetPainter
+                        ? Eden.Gameplay.Characters.CareerMetric.Paint
+                        : Eden.Gameplay.Characters.CareerMetric.WeaponDisrupt;
+                Characters.CareerProgramStore.Increment(world, pilotId, metric, (long)(module.DurationMilliseconds / 1000));
+            }
         }
         if (victim.Npc is { } npc)
         {

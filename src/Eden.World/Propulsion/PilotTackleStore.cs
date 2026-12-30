@@ -231,6 +231,21 @@ internal sealed partial class PilotTackleStore(WorldDatabase database, TimeProvi
             row.TargetId = target!.Id;
             row.TargetKind = target.Kind;
             row.Effect = module.Effect;
+            if (module.Strength > 0 && victimId > 0 && victimId != pilotId)
+            {
+                var metric =
+                    module.MwdBlock > 0 ? Eden.Gameplay.Characters.CareerMetric.Scramble : Eden.Gameplay.Characters.CareerMetric.Disrupt;
+                Characters.CareerProgramStore.Increment(world, pilotId, metric, (long)(module.DurationMilliseconds / 1000));
+            }
+            if (module.WebPercent != 0 && victimId > 0 && victimId != pilotId)
+            {
+                Eden.World.Characters.CareerProgramStore.Increment(
+                    world,
+                    pilotId,
+                    Eden.Gameplay.Characters.CareerMetric.Web,
+                    (long)(module.DurationMilliseconds / 1000)
+                );
+            }
             row.DurationMilliseconds = module.DurationMilliseconds;
             row.CapacitorNeed = module.CapacitorNeed;
             row.Range = module.Range;

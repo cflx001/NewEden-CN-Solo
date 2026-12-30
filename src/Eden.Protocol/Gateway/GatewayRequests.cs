@@ -43,7 +43,8 @@ public sealed partial class GatewayRequests(
     IGatewayNoticeBridge? noticeBridge = null,
     IShipEmblemLicenses? shipEmblems = null,
     IFreelanceProjects? freelance = null,
-    ShipLogoGateway? shipLogos = null
+    ShipLogoGateway? shipLogos = null,
+    ICareerProgram? careerProgram = null
 )
 {
     internal const int PendingNoticeCapacity = 32;
@@ -121,6 +122,7 @@ public sealed partial class GatewayRequests(
             ?? StargateLockRequests.Read(type, payload)
             ?? StructurePaintworkRequests.Read(type, payload)
             ?? StructurePaintworkLicenseRequests.Read(type, payload)
+            ?? CareerRequest(type, payload, request, authenticatedAccount)
             ?? AchievementRewardRequests.Read(type, payload)
             ?? UserLicenseRequests.Read(type, payload, authenticatedAccount, pilots, accountEntitlements)
             ?? AchievementScoreRequests.Read(type, payload)

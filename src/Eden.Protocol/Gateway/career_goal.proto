@@ -1,0 +1,46 @@
+// Native field numbers and wire types from build 3662168, eve_public/career/goal and goal/api.
+syntax = "proto3";
+package eve_public.career.goal.api;
+option csharp_namespace = "Eden.Protocol.Gateway.Career";
+import "google/protobuf/timestamp.proto";
+
+message GoalId { bytes uuid = 1; }
+message NumberId { uint32 sequential = 1; }
+message Annotation { string key = 1; string value = 2; }
+message Item { NumberId identifier = 1; uint32 quantity = 2; }
+message Currency { sint64 units = 1; sint32 nanos = 2; }
+message RewardType { oneof type { Item item = 1; Currency isk = 2; uint32 skill_points = 3; } }
+message Reward { RewardType reward_type = 1; uint32 reward_label = 2; }
+message Attributes {
+  NumberId name = 1;
+  NumberId description = 2;
+  uint32 target = 4;
+  repeated Annotation ui_annotations = 6;
+  uint32 threat = 7;
+  uint32 career = 9;
+  uint32 career_points = 10;
+  repeated Reward rewards = 12;
+}
+message GetDefinitionsRequest {}
+message GetDefinitionsResponse {
+  message Goal { GoalId goal = 1; Attributes attributes = 2; }
+  repeated Goal goals = 1;
+}
+message GetAllRequest {}
+message GetAllResponse {
+  message Goal {
+    GoalId goal = 1;
+    uint32 progress = 2;
+    oneof completed { bool not_completed = 3; google.protobuf.Timestamp completed_time = 4; }
+    message RewardLabelState {
+      uint32 label = 1;
+      oneof claimed { google.protobuf.Timestamp claimed_time = 2; bool not_claimed = 3; }
+    }
+    repeated RewardLabelState reward_label_states = 5;
+  }
+  repeated Goal goals = 1;
+}
+message ClaimRewardRequest { GoalId goal = 1; uint32 label = 2; }
+message ClaimRewardResponse {}
+message ProgressedNotice { GoalId goal = 1; uint32 amount = 2; }
+message CompletedNotice { GoalId goal = 1; }

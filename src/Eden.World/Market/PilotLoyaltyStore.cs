@@ -362,6 +362,7 @@ internal sealed partial class PilotLoyaltyStore(WorldDatabase database, TimeProv
         if (loyalty is not null)
         {
             loyalty.Points -= cost.Points;
+            Characters.CareerProgramStore.Increment(world, pilotId, Eden.Gameplay.Characters.CareerMetric.LoyaltySpent, cost.Points);
         }
         if (wallet is not null)
         {

@@ -78,7 +78,18 @@ internal sealed class PilotDuelStore(WorldDatabase database, TimeProvider clock,
         using WorldActionScope action = new(database, new(pilots: [pilotId, request.TargetId]));
         lock (_gate)
         {
-            return Challenge(action.World, pilotId, session, request.TargetId);
+            var result = Challenge(action.World, pilotId, session, request.TargetId);
+            if (result.Rejection == DuelRejection.None)
+            {
+                Eden.World.Characters.CareerProgramStore.Increment(
+                    action.World,
+                    pilotId,
+                    Eden.Gameplay.Characters.CareerMetric.Challenge,
+                    1
+                );
+                action.Commit();
+            }
+            return result;
         }
     }
 
@@ -181,6 +192,8 @@ internal sealed class PilotDuelStore(WorldDatabase database, TimeProvider clock,
                 .Entity;
             engagement.ActiveUntil = 0;
             engagement.ExpiresAt = checked(now + CrimewatchRules.EngagementDuration.Ticks);
+            Eden.World.Characters.CareerProgramStore.Increment(world, pilotId, Eden.Gameplay.Characters.CareerMetric.Duel, 1);
+            Eden.World.Characters.CareerProgramStore.Increment(world, response.SourceId, Eden.Gameplay.Characters.CareerMetric.Duel, 1);
             action.Commit();
             RemovePair(offer);
             DuelEvent.AcceptedNearby accepted = new(response.SourceId, pilotId);

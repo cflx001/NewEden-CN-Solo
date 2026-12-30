@@ -394,6 +394,13 @@ internal static class WorldMigration
         MissionDialogStyleSchema.Upgrade(world);
         Eden.World.Chat.PlayerAbuseReportSchema.Upgrade(world);
         AccountFeedbackSchema.Upgrade(world);
+        world.Database.ExecuteSqlRaw(
+            """
+            CREATE TABLE IF NOT EXISTS WorldCareerProgram(
+                PilotId INTEGER PRIMARY KEY REFERENCES WorldPilot(Id) ON DELETE CASCADE,
+                Payload TEXT NOT NULL);
+            """
+        );
         Eden.World.Support.PetitionSchema.Upgrade(world);
         Eden.World.Redemption.SeasonalLoginSchema.Upgrade(world);
         Eden.World.Redemption.QaRedeemTokenSchema.Upgrade(world);

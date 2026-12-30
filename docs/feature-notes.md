@@ -4,6 +4,11 @@
 
 ## Gameplay overview
 
+- **[AIR Career Program](protocol/startup.md#air-career-program).** Four paths cover 39 groups, 188 activities and eight
+  milestones. CP allocations, ISK and graduation frigates use a solo schedule. Existing pilots get credit where retained
+  records allow it. Combat site participation uses kills, gas sites use harvesting and electronic warfare uses module
+  cycle duration. Short-lived state changes between observations can be missed. Opportunities keeps its baseline profile.
+
 - **Flight and combat.** Fit a ship, join a fleet, take agent missions, and fight NPCs or other pilots. The Incursion journal
   shows stored, paid and forfeited loyalty points.
   [Fitting and modules](#fitting-weapons-and-modules) · [Supported missions](missions.md) ·

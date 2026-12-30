@@ -243,6 +243,17 @@ internal sealed class CapacitorWarfareStore(WorldDatabase database, ICapacitorEv
         {
             world.Add(new ActiveFittedModule { ModuleId = moduleId, ShipId = source.ActiveShipId });
         }
+        if (!transfer && applied.Amount > 0)
+        {
+            Eden.World.Characters.CareerProgramStore.Increment(
+                world,
+                source.Id,
+                module.Kind == CapacitorModuleKind.Neutralizer
+                    ? Eden.Gameplay.Characters.CareerMetric.Neutralize
+                    : Eden.Gameplay.Characters.CareerMetric.Drain,
+                (long)applied.Amount
+            );
+        }
         var heat = overloaded ? ShipHeatPersistence.BeginPaidCycle(world, catalog, calculation!, moduleId, now, end) : null;
         world.SaveChanges();
         transaction.Commit();

@@ -1,4 +1,5 @@
 using Eden.Data.World.Characters;
+using Eden.Gameplay.Characters;
 using Eden.Gameplay.Corporations;
 using Eden.Gameplay.Docking;
 using Eden.Protocol.Gateway;
@@ -20,6 +21,7 @@ using Google.Protobuf.WellKnownTypes;
 using Microsoft.Extensions.DependencyInjection;
 using AchievementRewards = Eden.Protocol.Gateway.AchievementRewards.Api;
 using AchievementScore = Eden.Protocol.Gateway.AchievementScore;
+using Air = Eden.Protocol.Gateway.Career;
 using GoalTypes = Eden.Protocol.Gateway.Goals;
 using Palette = Eden.Protocol.Gateway.CorporationPalette;
 using ShipLogoEntitlementRequest = Eden.Protocol.Gateway.ShipLogoEntitlements.GetAllRequest;
@@ -217,18 +219,105 @@ public sealed class GatewayRequestsTests
         Assert.Equal(400u, gateway.Handle(request).StatusCode);
     }
 
-    [Theory]
-    [InlineData("eve_public.career.goal.api.GetDefinitionsRequest")]
-    [InlineData("eve_public.career.goal.api.GetAllRequest")]
-    public void CareerGoalReadsRequireNativeDefinitionsAndProgress(string requestType)
+    [Fact]
+    public async Task CareerProgramRestoresProgressAndRejectsDuplicateClaims()
     {
-        using TestWorld world = new();
-        var response = world
-            .Services.GetRequiredService<GatewayRequests>()
-            .Handle(new Request { Payload = new Any { TypeUrl = "type.googleapis.com/" + requestType } });
-
-        Assert.Equal(501u, response.StatusCode);
-        Assert.Null(response.Payload);
+        const long account = 1000001;
+        const uint pilot = 90000001;
+        using TestWorld world = new(liveWorld: true);
+        var gateway = world.Services.GetRequiredService<GatewayRequests>();
+        Response Send(IMessage message, long owner = account) =>
+            gateway.Handle(
+                new Request
+                {
+                    AuthoritativeContext = new() { Identity = new() { Character = new() { Sequential = pilot } } },
+                    Payload = Any.Pack(message),
+                },
+                owner
+            );
+        var definitions = Send(new Air.GetDefinitionsRequest()).Payload.Unpack<Air.GetDefinitionsResponse>();
+        Assert.Equal(definitions.Goals.Count, definitions.Goals.Select(x => x.Goal_.Uuid).Distinct().Count());
+        foreach (uint path in new uint[] { 1, 2, 3, 4 })
+        {
+            var rows = definitions.Goals.Where(row => row.Attributes.Career == path).ToList();
+            Assert.Equal(
+                path == 2 ? 9 : 10,
+                rows.SelectMany(x => x.Attributes.UiAnnotations).Where(x => x.Key == "group").Select(x => x.Value).Distinct().Count()
+            );
+            Assert.Equal(1000, rows.Sum(row => (int)row.Attributes.CareerPoints));
+            Assert.Single(rows, row => row.Attributes.Target == 750 && row.Attributes.CareerPoints == 0);
+        }
+        Assert.Equal(401u, Send(new Air.GetAllRequest(), 1000002).StatusCode);
+        var first = definitions.Goals.Single(g => g.Attributes.Name.Sequential == 601361).Goal_;
+        var claim = new Air.ClaimRewardRequest { Goal = first, Label = 1 };
+        Assert.Equal(409u, Send(claim).StatusCode);
+        using (var setup = new WorldActionScope(new(world.Path)))
+        {
+            var action = setup.World;
+            action.Set<Account>().Find(account)!.CloneGrade = AccountCloneGrade.Alpha;
+            foreach (
+                var metric in new[]
+                {
+                    CareerMetric.Scan,
+                    CareerMetric.Hack,
+                    CareerMetric.Jump,
+                    CareerMetric.ExploreAgent,
+                    CareerMetric.LowHack,
+                    CareerMetric.NullHack,
+                    CareerMetric.WormHack,
+                    CareerMetric.Wormhole,
+                    CareerMetric.GasSite,
+                    CareerMetric.CombatSite,
+                    CareerMetric.Samples,
+                }
+            )
+            {
+                Eden.World.Characters.CareerProgramStore.Increment(action, pilot, metric, 100);
+            }
+            action.Add(
+                new Eden.Data.World.Mining.SavedPersonalMiningLog
+                {
+                    PilotId = pilot,
+                    TypeId = 1230,
+                    Quantity = 49000,
+                    Day = 1,
+                    SystemId = 30000142,
+                    CorporationId = 1000001,
+                }
+            );
+            setup.Commit();
+        }
+        var all = Send(new Air.GetAllRequest()).Payload.Unpack<Air.GetAllResponse>();
+        Assert.Equal(definitions.Goals.Count, all.Goals.Count);
+        var ore = definitions.Goals.Single(x => x.Attributes.Name.Sequential == 601414).Goal_;
+        Assert.Equal(49000u, all.Goals.Single(x => x.Goal_.Equals(ore)).Progress);
+        Assert.Equal(200u, Send(claim).StatusCode);
+        Assert.Equal(409u, Send(claim).StatusCode);
+        Assert.Equal(401u, Send(claim, 1000002).StatusCode);
+        var graduation = definitions.Goals.Single(g => g.Attributes.Name.Sequential == 602237).Goal_;
+        var omega = new Air.ClaimRewardRequest { Goal = graduation, Label = 2 };
+        Assert.Equal(409u, Send(omega).StatusCode);
+        Assert.Equal(200u, Send(new Air.ClaimRewardRequest { Goal = graduation, Label = 1 }).StatusCode);
+        using (var setup = new WorldActionScope(new(world.Path)))
+        {
+            setup.World.Set<Account>().Find(account)!.CloneGrade = AccountCloneGrade.Omega;
+            setup.Commit();
+        }
+        Assert.Equal(200u, Send(omega).StatusCode);
+        Assert.Equal(409u, Send(omega).StatusCode);
+        await world.Services.GetRequiredService<Eden.World.Runtime.LiveWorld>().FlushAsync();
+        world.Services.Dispose();
+        Eden.World.Storage.WorldDatabase db = new(world.Path);
+        Eden.World.Storage.WorldInitialization.Initialize(db);
+        using var reopened = ServerServices.Build(db, liveWorld: true);
+        gateway = reopened.GetRequiredService<GatewayRequests>();
+        var restored = Send(new Air.GetAllRequest()).Payload.Unpack<Air.GetAllResponse>();
+        Assert.NotNull(restored.Goals.Single(x => x.Goal_.Equals(first)).RewardLabelStates.Single().ClaimedTime);
+        Assert.Equal(409u, Send(claim).StatusCode);
+        Assert.Equal(409u, Send(omega).StatusCode);
+        using var check = new WorldActionScope(db);
+        Assert.Equal(200000, check.World.Set<Eden.Data.World.Skills.SavedFreeSkillPoints>().Find((long)pilot)!.Points);
+        Assert.Single(check.World.Filter<Eden.Data.World.Redemption.SavedRedeemToken>(x => x.Reference.StartsWith("air:")));
     }
 
     [Fact]

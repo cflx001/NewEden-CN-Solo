@@ -22,7 +22,8 @@ internal sealed class CombatHandler(
     IPilotCombat combat,
     TargetingHandler targeting,
     CharacterInteractionHistoryHandler? history = null,
-    Eden.Gameplay.Structures.IStructureContacts? structures = null
+    Eden.Gameplay.Structures.IStructureContacts? structures = null,
+    AutoFireSession? autoFire = null
 ) : IModuleEffectSource
 {
     private sealed record Cycle(
@@ -33,6 +34,7 @@ internal sealed class CombatHandler(
         long StartTime,
         long Repeats,
         IReadOnlyList<CombatWeapon> Weapons,
+        bool AutomaticFire = false,
         bool Stopping = false,
         int PaidCycles = 0,
         IReadOnlyList<long>? ArcTargets = null
@@ -44,6 +46,14 @@ internal sealed class CombatHandler(
     public void Cancel(PilotCallContext context)
     {
         foreach (var cycle in _cycles.Values.ToArray())
+        {
+            Stop(context, cycle);
+        }
+    }
+
+    internal void StopAutoFire(PilotCallContext context)
+    {
+        foreach (var cycle in _cycles.Values.Where(c => c.AutomaticFire).ToArray())
         {
             Stop(context, cycle);
         }
@@ -102,6 +112,11 @@ internal sealed class CombatHandler(
             {
                 try
                 {
+                    if (cycle.AutomaticFire && autoFire?.CanRepeat(context, cycle.Target) != true)
+                    {
+                        Stop(context, cycle);
+                        continue;
+                    }
                     var shot = Start(context, module, cycle.Target, cycle.Repeats - 1, previous: cycle, refreshContacts: false);
                     refreshContacts |= !shot.Destroyed;
                     continue;
@@ -167,6 +182,7 @@ internal sealed class CombatHandler(
             now,
             repeats,
             volley.Weapons,
+            AutomaticFire: previous?.AutomaticFire ?? autoFire?.Starting == module,
             PaidCycles: result.SpoolCycles,
             ArcTargets: activation == WeaponActivation.Vorton ? volley.SecondaryHits.Select(hit => hit.Health.ShipId).ToArray() : null
         );
@@ -176,6 +192,10 @@ internal sealed class CombatHandler(
         );
         if (previous is null)
         {
+            if (!cycle.AutomaticFire)
+            {
+                autoFire?.Hold(cycle.Weapons.Select(w => w.ItemId));
+            }
             Effect(context, cycle, true);
             foreach (var weapon in cycle.Weapons)
             {
@@ -346,6 +366,7 @@ internal sealed class CombatHandler(
                 // current cycle. A reconnect cannot bypass the saved cooldown.
                 if (_cycles.Values.FirstOrDefault(c => c.Weapons.Any(w => w.ItemId == item)) is { } stopping)
                 {
+                    autoFire?.Hold(stopping.Weapons.Select(w => w.ItemId));
                     _cycles[stopping.Weapon.ItemId] = stopping with { Stopping = true };
                 }
                 return PilotCallResult.None;

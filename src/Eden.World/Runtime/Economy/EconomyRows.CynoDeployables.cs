@@ -9,6 +9,9 @@ namespace Eden.World.Runtime.Economy;
 internal sealed partial class ResidentEconomy
 {
     private long _latestObservatoryDeadline;
+    private bool _hasTractors;
+
+    internal bool MayHaveTractors => !IsLoaded || Volatile.Read(ref _hasTractors);
 
     internal bool MayHaveObservatories(long now) => !IsLoaded || Volatile.Read(ref _latestObservatoryDeadline) > now;
 
@@ -116,6 +119,10 @@ internal sealed partial class ResidentEconomy
                 changed: (_, row) =>
                 {
                     ObserveCynoDeadline(row?.ExpiresAt);
+                    if (row is not null && MobileTractorRules.Supports(row.TypeId))
+                    {
+                        Volatile.Write(ref _hasTractors, true);
+                    }
                     if (row?.TypeId == MobileObservatoryRules.TypeId && row.ExpiresAt > Volatile.Read(ref _latestObservatoryDeadline))
                     {
                         Volatile.Write(ref _latestObservatoryDeadline, row.ExpiresAt);
@@ -146,7 +153,8 @@ internal sealed partial class ResidentEconomy
                 FROM json_each({values}) WHERE 1
                 ON CONFLICT(Id) DO UPDATE SET
                     Shield=excluded.Shield,Armor=excluded.Armor,Structure=excluded.Structure,DamagedAt=excluded.DamagedAt,
-                    NextDecloakPingAt=excluded.NextDecloakPingAt,OnlineAt=excluded.OnlineAt,UnanchorsAt=excluded.UnanchorsAt;
+                    NextDecloakPingAt=excluded.NextDecloakPingAt,OnlineAt=excluded.OnlineAt,
+                    ExpiresAt=excluded.ExpiresAt,UnanchorsAt=excluded.UnanchorsAt;
                 """
             );
         }

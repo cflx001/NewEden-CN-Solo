@@ -213,6 +213,7 @@ internal sealed class InventoryTransfers(
                 && (
                     JetcanRules.IsJetcan(source)
                     || context.Flight.VisibleWrecks.Any(w => w.Id == source)
+                    || context.Flight.LocalObject(source)?.GroupId == Eden.Gameplay.Flight.MobileTractorRules.GroupId
                     || skyhookCustoms
                     || MissionContainerRules.IsContainer(source)
                     || IncursionObjectIds.IsCargo(source)

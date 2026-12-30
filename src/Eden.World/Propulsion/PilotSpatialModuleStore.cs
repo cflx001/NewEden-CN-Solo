@@ -32,6 +32,7 @@ namespace Eden.World.Propulsion;
 [Injectable]
 internal sealed partial class PilotSpatialModuleStore(WorldDatabase database, IPilotTargetLocks? locks = null)
     : IPilotSpatialModules,
+        IMobileJumpUnits,
         IPilotGateCloak
 {
     public SpatialStatus Status(long shipId) =>
@@ -106,6 +107,80 @@ internal sealed partial class PilotSpatialModuleStore(WorldDatabase database, IP
                 && (t.MwdBlock > 0 || t.Effect == DogmaEffect.FocusedWarpDisruption || t.Effect == DogmaEffect.FocusedWarpScrambling)
             )
             .Any();
+
+    SpatialActivation IMobileJumpUnits.Start(
+        long pilotId,
+        long shipId,
+        long unitId,
+        SpacePosition heading,
+        SpacePosition velocity,
+        long now
+    )
+    {
+        _ = SpatialModuleRules.Jump(SpacePosition.Zero, heading);
+        using WorldActionScope transaction = new(database, new(pilots: [pilotId], ships: [shipId]));
+        var world = transaction.World;
+        using CatalogDbContext catalog = new(database.CatalogPath);
+        var pilot = world.Pilots.Find(pilotId);
+        if (
+            pilot?.ActiveShipId != shipId
+            || pilot.ActiveShip.OwnerId != pilotId
+            || pilot.ActiveShip.Position is not { } point
+            || !SpatialModuleRules.Finite(velocity)
+            || Eden.World.Flight.PilotCapitalTravelStore.MobileTarget(world, unitId, now) is not { } unit
+            || !MobileUtilityRules.JumpDriver(unit.TypeId)
+            || unit.OnlineAt > now
+            || unit.SystemId != CrimewatchPersistence.System(catalog, pilot.ActiveShip)
+        )
+        {
+            throw new InvalidDataException("Choose an active mobile micro jump unit in this system.");
+        }
+        var attributes = PilotFittingStore.ShipAttributes(world, catalog, pilotId);
+        var hull = catalog.RequireItem(pilot.ActiveShip.TypeId);
+        double mass = attributes.GetValueOrDefault(DogmaAttributeId.Mass, hull.Mass ?? 0);
+        double radii = (hull.Radius ?? 0) + (catalog.RequireItem(unit.TypeId).Radius ?? 0);
+        if (
+            !(mass > 0 && mass < MobileUtilityRules.MaximumMass)
+            || Eden.World.Flight.PilotCapitalTravelStore.MobilePosition(unit).DistanceTo(new(point.X, point.Y, point.Z))
+                > MobileUtilityRules.JumpAccess + radii
+        )
+        {
+            throw new InvalidDataException("Approach the jump unit with a ship under its mass limit.");
+        }
+        Eden.World.Sovereignty.EntosisPersistence.RequireTravel(world, shipId, now);
+        Eden.World.Flight.PilotCapitalTravelStore.RequireLiving(world, pilot, attributes, now);
+        Eden.World.Flight.PilotCapitalTravelStore.RequirePostJumpReady(world, shipId, now);
+        var state = State(world, shipId);
+        if (
+            state.JumpModuleId != 0
+            || state.CloakModuleId != 0
+            || Scrambled(world, shipId, now)
+            || Eden.World.Sovereignty.SkyhookRaidNavigation.Restricts(world, shipId, now)
+            || Eden.World.Flight.PilotCapitalTravelStore.ProtectedIndustry(world, shipId, now)
+        )
+        {
+            throw new InvalidDataException("Your ship cannot initiate a micro jump.");
+        }
+        var module = new SpatialModule(
+            unit.Id,
+            unit.TypeId,
+            DogmaEffect.MicroJumpDrive,
+            MobileUtilityRules.SpoolMilliseconds,
+            0,
+            0,
+            0,
+            1,
+            0
+        );
+        long ends = SpatialModuleRules.Deadline(now, module.DurationMilliseconds);
+        state.JumpModuleId = unit.Id;
+        state.JumpStartedAt = now;
+        state.JumpEndsAt = ends;
+        (state.HeadingX, state.HeadingY, state.HeadingZ) = (heading.Unit.X, heading.Unit.Y, heading.Unit.Z);
+        (state.VelocityX, state.VelocityY, state.VelocityZ) = (velocity.X, velocity.Y, velocity.Z);
+        transaction.Commit();
+        return new(module, now, ends, ends, 0, attributes);
+    }
 
     public SpatialActivation Activate(
         long pilotId,
@@ -464,14 +539,24 @@ internal sealed partial class PilotSpatialModuleStore(WorldDatabase database, IP
         using CatalogDbContext catalog = new(database.CatalogPath);
         var item = world.Set<OwnedItem>().Find(moduleId);
         bool field = item is not null && SpatialModuleRules.IsField(SpatialModuleRules.JumpEffect(item.TypeId));
+        bool mobile =
+            item is null
+            && Eden.World.Flight.PilotCapitalTravelStore.MobileTarget(world, moduleId, now) is { } unit
+            && MobileUtilityRules.JumpDriver(unit.TypeId)
+            && unit.OnlineAt <= startedAt
+            && pilot.ActiveShip.Position is not null
+            && CrimewatchPersistence.System(catalog, pilot.ActiveShip) == unit.SystemId;
         MicroJumpResult? result = null;
         if (
             pilot.ActiveShipId == shipId
             && pilot.ActiveShip.Position is { } position
-            && item is { Online: true }
-            && item.OwnerId == pilotId
-            && item.LocationId == shipId
-            && InventoryDefinitions.IsMediumSlot(item.FlagId)
+            && (
+                mobile
+                || item is { Online: true }
+                    && item.OwnerId == pilotId
+                    && item.LocationId == shipId
+                    && InventoryDefinitions.IsMediumSlot(item.FlagId)
+            )
             && (!field || candidates is not null && world is EconomyTransaction)
             && !Scrambled(world, shipId, now)
             && !Eden.World.Sovereignty.SkyhookRaidNavigation.Restricts(world, shipId, now)
@@ -483,11 +568,11 @@ internal sealed partial class PilotSpatialModuleStore(WorldDatabase database, IP
             var destination = SpatialModuleRules.Jump(
                 origin,
                 new(state.HeadingX, state.HeadingY, state.HeadingZ),
-                field || SpatialModuleRules.IsCapital(item.TypeId)
-                    ? SpatialModuleRules.Distance(item.TypeId, catalog.FittingAttributes(item.TypeId))
+                field || item is not null && SpatialModuleRules.IsCapital(item.TypeId)
+                    ? SpatialModuleRules.Distance(item!.TypeId, catalog.FittingAttributes(item.TypeId))
                     : SpatialModuleRules.JumpDistance
             );
-            var arrivals = field ? CompleteField(world, catalog, pilot, item, state, origin, destination - origin, candidates!, now) : [];
+            var arrivals = field ? CompleteField(world, catalog, pilot, item!, state, origin, destination - origin, candidates!, now) : [];
             position.X = destination.X;
             position.Y = destination.Y;
             position.Z = destination.Z;

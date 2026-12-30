@@ -32,6 +32,24 @@ internal sealed class PilotSessionCalls(
 )
 {
     private bool _initialStateSent;
+    private long? _lastSweep;
+    internal static readonly TimeSpan ReadBurst = TimeSpan.FromMilliseconds(125);
+
+    // Never cache the result. Pure reads can share one full world sweep within a short RPC burst.
+    internal static bool PureRead(string service, string method) =>
+        (service, method) switch
+        {
+
+            ("edenAutoFire", "GetEnabled")
+            or
+            ("account", "GetCashBalance" or "GetEntryTypes" or "GetTransactions")
+            or ("invbroker", "GetItemDescriptor") => true,
+            ("@ship" or "@hangar", "List" or "ListByFlags" or "GetCapacity") => true,
+            (_, "List" or "ListByFlags" or "GetCapacity")
+                when service.StartsWith(Docking.InventoryHandler.ShipInventoryPrefix, StringComparison.Ordinal) => true,
+            _ => false,
+        };
+
     private readonly PilotClientCalls _clientCalls = new();
 
     public async Task ProcessAsync(object? incoming, long? received = null, long? countdownReceivedAt = null)
@@ -141,7 +159,19 @@ internal sealed class PilotSessionCalls(
             using (SessionLatency.Measure(SessionLatencyPhase.Updates))
             using (SessionPerformance.Begin("updates", diagnostics?.Trace ?? report))
             {
-                updates.Advance(context);
+                if (
+                    !selected
+                    || !context.Selected
+                    || arriving
+                    || selfDestructed
+                    || resumed is not null
+                    || !PureRead(service, method)
+                    || (service != "edenAutoFire" && (_lastSweep is not long last || clock.GetElapsedTime(last) >= ReadBurst))
+                )
+                {
+                    updates.Advance(context);
+                    _lastSweep = clock.GetTimestamp();
+                }
             }
             safeLogoff?.Observe(context);
             using (SessionLatency.Measure(SessionLatencyPhase.TrafficRefresh))

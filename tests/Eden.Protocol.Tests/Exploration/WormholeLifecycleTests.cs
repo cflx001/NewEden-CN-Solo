@@ -21,6 +21,23 @@ public sealed class WormholeLifecycleTests
     private const int Remote = 31000356;
 
     [Fact]
+    public void SoloDirectoryShowsOnlyVisibleEndsAndDoesNotOpenWormholes()
+    {
+        using Fixture f = new();
+        WormholeTravelTests.AddRoute(f);
+        using LiveWorld live = new(new(f.Db.Path), f.Clock, _ => { });
+        var directory = f.Db.Services.GetRequiredService<IAgencyDirectory>();
+        var rows = directory.Browse(AgencyPage.Signatures, f.Clock.Now);
+        var entrance = Assert.Single(rows, s => s.SystemId == Known && s.WormholeTypeId != null);
+        Assert.DoesNotContain(rows, s => s.WormholeTypeId == WormholeRules.ExitType);
+        using WorldDbContext db = new(f.Db.Path);
+        Assert.Empty(db.Set<SavedWormholeConnection>());
+        var travel = f.Db.Services.GetRequiredService<IWormholeTravel>();
+        Assert.Equal(Assert.Single(Assert.Single(travel.Signatures(Known)).Objects).TypeId, entrance.WormholeTypeId);
+        Assert.DoesNotContain(directory.Browse(AgencyPage.Signatures, f.Clock.Now), s => s.WormholeTypeId == WormholeRules.ExitType);
+    }
+
+    [Fact]
     public async Task DormantWormholeSignaturesRemainReadableDuringUnrelatedWorldWork()
     {
         using Fixture f = new();

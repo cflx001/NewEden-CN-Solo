@@ -222,7 +222,8 @@ public sealed partial class MapNavigationTests
         using TestWorld world = new(clock: clock);
         if (inSpace)
         {
-            world.Store.SetPosition(world.Store.FindPilot(1000001)!.ShipId, new SpacePosition(1_000_000, 0, 0));
+            // Keep the start outside the fixture moon so this measures the map commands alone.
+            world.Store.SetPosition(world.Store.FindPilot(1000001)!.ShipId, new SpacePosition(2_000_000, 0, 0));
         }
         using var resident = ServerServices.Build(new(world.Path), clock, liveWorld: true);
         var before = world.Store.FindPilot(1000001)!;

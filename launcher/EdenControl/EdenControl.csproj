@@ -5,4 +5,7 @@
     <UseAppHost>true</UseAppHost>
     <RollForward>LatestMajor</RollForward>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Eden.Server/Authentication/SoloHudBuild.cs" Link="SoloHudBuild.cs" />
+  </ItemGroup>
 </Project>

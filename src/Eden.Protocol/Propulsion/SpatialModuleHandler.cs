@@ -1,5 +1,6 @@
 using Eden.Gameplay.Docking;
 using Eden.Gameplay.Dogma;
+using Eden.Gameplay.Flight;
 using Eden.Gameplay.Inventory;
 using Eden.Gameplay.Propulsion;
 using Eden.Infrastructure.Registration;
@@ -13,7 +14,8 @@ namespace Eden.Protocol.Propulsion;
 
 [Injectable(InjectionType.Scoped)]
 internal sealed class SpatialModuleHandler(TimeProvider clock, IPilotSpatialModules modules, SharedTargetLocks locks, SharedSpace space)
-    : IModuleEffectSource,
+    : ISelectedPilotCallHandler,
+        IModuleEffectSource,
         IDisposable
 {
     private sealed record Cycle(long PilotId, long ShipId, SpatialActivation Activation);
@@ -52,6 +54,7 @@ internal sealed class SpatialModuleHandler(TimeProvider clock, IPilotSpatialModu
 
     public DogmaActiveEffect? ActiveEffect(DockedPilot pilot, long module) =>
         _cycles.TryGetValue(module, out var cycle)
+        && !MobileUtilityRules.JumpDriver(cycle.Activation.Module.TypeId)
         && cycle.ShipId == pilot.ShipId
         && (cycle.Activation.EndsAt == 0 || cycle.Activation.EndsAt > Now())
             ? Active(cycle)
@@ -117,8 +120,11 @@ internal sealed class SpatialModuleHandler(TimeProvider clock, IPilotSpatialModu
         {
             context.Flight.SpatialEffect(cycle.Activation, false);
         }
-        Notify(context, cycle, false);
-        Attributes(context, cycle, values);
+        if (!MobileUtilityRules.JumpDriver(cycle.Activation.Module.TypeId))
+        {
+            Notify(context, cycle, false);
+            Attributes(context, cycle, values);
+        }
     }
 
     public void Advance(PilotCallContext context)
@@ -136,7 +142,11 @@ internal sealed class SpatialModuleHandler(TimeProvider clock, IPilotSpatialModu
                 || !context.Flight.CanUseSelfModules
                 || context.Flight.InWarp && !activation.Module.WarpSafe
                 || activation.Module.Effect == DogmaEffect.MicroJumpField && context.Flight.MicroJumpBlocked
-                || !modules.Available(cycle.PilotId, cycle.ShipId, activation.Module.ItemId)
+                || (
+                    MobileUtilityRules.JumpDriver(activation.Module.TypeId)
+                        ? context.Flight.MicroJumpBlocked || context.Flight.Cloaked || context.Flight.PreparingWarp
+                        : !modules.Available(cycle.PilotId, cycle.ShipId, activation.Module.ItemId)
+                )
             )
             {
                 Stop(context, cycle);
@@ -192,6 +202,54 @@ internal sealed class SpatialModuleHandler(TimeProvider clock, IPilotSpatialModu
         foreach (var cycle in _cycles.Values.ToArray())
         {
             Stop(context, cycle);
+        }
+    }
+
+    public PilotCallResult Call(
+        PilotCallContext context,
+        string service,
+        string method,
+        object?[] args,
+        Dictionary<string, object?>? keywords = null
+    )
+    {
+        if (
+            (service, method) != ("beyonce", "CallComponentFromClient")
+            || args is not [long id, string or byte[], string or byte[]]
+            || BlueMarshal.Text(args[1]) != "microJumpDriver"
+            || BlueMarshal.Text(args[2]) != "StartMicroJumpDriveForShip"
+        )
+        {
+            return PilotCallResult.Unsupported;
+        }
+        var flight = context.Flight;
+        try
+        {
+            flight.Checkpoint();
+            if (
+                modules is not IMobileJumpUnits units
+                || keywords is { Count: > 0 }
+                || context.ControlledStructureId is not null
+                || !flight.CanUseSelfModules
+                || flight.InWarp
+                || flight.PreparingWarp
+                || flight.Cloaked
+                || flight.MicroJumpSpooling
+                || flight.MicroJumpBlocked
+                || flight.LocalObject(id)?.GroupId != MobileUtilityRules.JumpGroup
+            )
+            {
+                return new PilotCallResult.Failure("Approach an active micro jump unit outside warp.");
+            }
+            var pilot = context.Pilot;
+            var jump = units.Start(pilot.PilotId, pilot.ShipId, id, flight.Heading, flight.Velocity, Now());
+            _cycles[id] = new(pilot.PilotId, pilot.ShipId, jump);
+            flight.SpatialEffect(jump, true);
+            return PilotCallResult.None;
+        }
+        catch (InvalidDataException error)
+        {
+            return new PilotCallResult.Failure(error.Message);
         }
     }
 

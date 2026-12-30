@@ -247,38 +247,7 @@ def run_compiler(root, work, worker, python2):
         os.chdir(previous)
 
 
-def build(root, overlay, output, mods=None):
-    root, overlay, output = root.resolve(), overlay.resolve(), output.resolve()
-    if output.is_relative_to(root):
-        raise ValueError('Skill package output must be outside the source client')
-    archive = root / 'tq/code.ccp'
-    archive = next((path for path in (archive, root / '.eden-original-code.ccp')
-                    if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == PINNED_SHA256), None)
-    if archive is None:
-        raise ValueError('Select an unchanged build-3662168 code.ccp or .eden-original-code.ccp')
-    python2 = os.environ.get('EDEN_PYTHON2') or ('python2.7' if os.name != 'nt' else None)
-    source = 'DATA_JSON = ' + repr(overlay.read_text(encoding='utf-8')) + '\n'
-    source += Path(__file__).with_name('skill_client_overlay.py').read_text(encoding='utf-8')
-    extra_sources = mod_sources(mods)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='eden-skill-compile-', dir=output.parent) as folder:
-        work = Path(folder)
-
-        patched = {name: work / ('native-' + str(index)) for index, name in enumerate(WRAPPERS)}
-        jobs = []
-        with zipfile.ZipFile(archive) as original:
-            for name, (function, wrapper) in WRAPPERS.items():
-                path = patched[name]
-                path.write_bytes(zlib.decompress(original.read(name)))
-                jobs.append((path.name, function, wrapper))
-            path = patched[GEOGRAPHY_MODULE] = work / 'native-geography'
-            path.write_bytes(zlib.decompress(original.read(GEOGRAPHY_MODULE)))
-            jobs.extend((path.name, name, wrapper) for name, wrapper in GEOGRAPHY_WRAPPERS.items())
-            if extra_sources:
-                path = patched[NEOCOM_MODULE] = work / 'native-neocom'
-                path.write_bytes(zlib.decompress(original.read(NEOCOM_MODULE)))
-                jobs.append((path.name, 'GetMenu', MOD_MENU_WRAPPER))
-        worker = '''import marshal
+COMPILATION_WORKER = '''import marshal
 import sys
 if EXTERNAL_COMPILER and (sys.version_info[:3] != (2, 7, 18) or sys.subversion[0] != 'CPython'):
     sys.exit('The mod compiler requires CPython 2.7.18. Set EDEN_PYTHON2 to that interpreter.')
@@ -312,6 +281,40 @@ for path, name, source in EXTRA_COMPILATIONS:
     module=compile(source,name,'exec')
     open(path,'wb').write(header+marshal.dumps(module,0))
 '''
+
+
+def build(root, overlay, output, mods=None):
+    root, overlay, output = root.resolve(), overlay.resolve(), output.resolve()
+    if output.is_relative_to(root):
+        raise ValueError('Skill package output must be outside the source client')
+    archive = root / 'tq/code.ccp'
+    archive = next((path for path in (archive, root / '.eden-original-code.ccp')
+                    if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == PINNED_SHA256), None)
+    if archive is None:
+        raise ValueError('Select an unchanged build-3662168 code.ccp or .eden-original-code.ccp')
+    python2 = os.environ.get('EDEN_PYTHON2') or ('python2.7' if os.name != 'nt' else None)
+    source = 'DATA_JSON = ' + repr(overlay.read_text(encoding='utf-8')) + '\n'
+    source += Path(__file__).with_name('skill_client_overlay.py').read_text(encoding='utf-8')
+    extra_sources = mod_sources(mods)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='eden-skill-compile-', dir=output.parent) as folder:
+        work = Path(folder)
+
+        patched = {name: work / ('native-' + str(index)) for index, name in enumerate(WRAPPERS)}
+        jobs = []
+        with zipfile.ZipFile(archive) as original:
+            for name, (function, wrapper) in WRAPPERS.items():
+                path = patched[name]
+                path.write_bytes(zlib.decompress(original.read(name)))
+                jobs.append((path.name, function, wrapper))
+            path = patched[GEOGRAPHY_MODULE] = work / 'native-geography'
+            path.write_bytes(zlib.decompress(original.read(GEOGRAPHY_MODULE)))
+            jobs.extend((path.name, name, wrapper) for name, wrapper in GEOGRAPHY_WRAPPERS.items())
+            if extra_sources:
+                path = patched[NEOCOM_MODULE] = work / 'native-neocom'
+                path.write_bytes(zlib.decompress(original.read(NEOCOM_MODULE)))
+                jobs.append((path.name, 'GetMenu', MOD_MENU_WRAPPER))
+        worker = COMPILATION_WORKER
         extras = [('extra-' + str(index), name,
                    ('# coding: utf-8\n' + module).encode('utf-8'))
                   for index, (name, module) in enumerate(sorted(extra_sources.items()))]

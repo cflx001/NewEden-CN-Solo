@@ -184,11 +184,13 @@ internal static partial class Program
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         for (int depth = 0; depth < 5 && dir is not null; depth++, dir = dir.Parent)
         {
-            foreach (string candidate in new[]
-            {
-                Path.Combine(dir.FullName, "config.json"),
-                Path.Combine(dir.FullName, "launcher", "config.json"),
-            })
+            foreach (
+                string candidate in new[]
+                {
+                    Path.Combine(dir.FullName, "config.json"),
+                    Path.Combine(dir.FullName, "launcher", "config.json"),
+                }
+            )
             {
                 if (File.Exists(candidate))
                 {
@@ -254,9 +256,7 @@ internal static partial class Program
     private static string Execute(string action, ResolvedPaths paths)
     {
         Check(File.Exists(paths.ServerExe), $"找不到服务端程序：{paths.ServerExe}");
-        string gameExe = string.IsNullOrWhiteSpace(paths.ClientRoot)
-            ? ""
-            : Path.Combine(paths.ClientRoot, "tq", "bin64", "exefile.exe");
+        string gameExe = string.IsNullOrWhiteSpace(paths.ClientRoot) ? "" : Path.Combine(paths.ClientRoot, "tq", "bin64", "exefile.exe");
 
         Process? server = FindProcess(paths.ServerExe);
 
@@ -283,7 +283,9 @@ internal static partial class Program
                 uint[] ids = new uint[8];
                 uint count = GetConsoleProcessList(ids, (uint)ids.Length);
                 Check(
-                    count == 2 && ids.Take((int)count).Contains((uint)server.Id) && ids.Take((int)count).Contains((uint)Environment.ProcessId),
+                    count == 2
+                        && ids.Take((int)count).Contains((uint)server.Id)
+                        && ids.Take((int)count).Contains((uint)Environment.ProcessId),
                     "控制台与其他程序共用，请在原开服窗口按 Ctrl+C。"
                 );
                 Check(SetConsoleCtrlHandler(IntPtr.Zero, true) && GenerateConsoleCtrlEvent(CtrlCEvent, 0), "未能发送保存退出信号。");
@@ -301,12 +303,15 @@ internal static partial class Program
 
         Check(action is "play" or "start", $"未知操作：{action}");
 
-        bool hasWorld = File.Exists(Path.Combine(paths.DataDir, "world.sqlite"))
-            && File.Exists(Path.Combine(paths.DataDir, "catalog.sqlite"));
+        bool hasWorld =
+            File.Exists(Path.Combine(paths.DataDir, "world.sqlite")) && File.Exists(Path.Combine(paths.DataDir, "catalog.sqlite"));
 
         if (action == "play")
         {
-            Check(!string.IsNullOrWhiteSpace(paths.ClientRoot) && Directory.Exists(paths.ClientRoot), "请先在 config.json 或启动器配置向导中设置 EVE Build 3662168 客户端目录。");
+            Check(
+                !string.IsNullOrWhiteSpace(paths.ClientRoot) && Directory.Exists(paths.ClientRoot),
+                "请先在 config.json 或启动器配置向导中设置 EVE Build 3662168 客户端目录。"
+            );
             Check(File.Exists(gameExe), $"未在客户端目录找到游戏主程序：{gameExe}");
             Check(
                 File.Exists(Path.Combine(paths.ClientRoot, ".eden-client-ready")),
@@ -379,15 +384,17 @@ internal static partial class Program
             UseShellExecute = false,
         };
         gameInfo.Environment["EVE_PUBLIC_GATEWAY_ADDRESS"] = $"127.0.0.1:{paths.GatewayPort}";
-        foreach (string arg in new[]
-        {
-            "/noconsole",
-            "/server:127.0.0.1",
-            $"/remotefilecachefolder={Path.Combine(paths.ClientRoot, "ResFiles")}",
-            "/settingsprofile=Eden",
-            "/triPlatform=dx11",
-            $"/ssoToken={ticket}",
-        })
+        foreach (
+            string arg in new[]
+            {
+                "/noconsole",
+                "/server:127.0.0.1",
+                $"/remotefilecachefolder={Path.Combine(paths.ClientRoot, "ResFiles")}",
+                "/settingsprofile=Eden",
+                "/triPlatform=dx11",
+                $"/ssoToken={ticket}",
+            }
+        )
         {
             gameInfo.ArgumentList.Add(arg);
         }
@@ -406,7 +413,11 @@ internal static partial class Program
             Check(File.Exists(fullPath), $"客户端缺少必要文件：{relPath}");
             using FileStream stream = File.OpenRead(fullPath);
             string actual = Convert.ToHexString(SHA256.HashData(stream));
-            Check(string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase), $"客户端版本校验失败（需要 Build 3662168）：{relPath}");
+            string pinned = relPath == "code.ccp" ? Eden.Server.Authentication.SoloHudBuild.ExpectedCode(clientRoot) ?? expected : expected;
+            Check(
+                string.Equals(actual, pinned, StringComparison.OrdinalIgnoreCase),
+                $"客户端版本校验失败（需要 Build 3662168）：{relPath}"
+            );
         }
     }
 
@@ -420,13 +431,13 @@ internal static partial class Program
                 return;
             }
             string tqPath = Path.GetFullPath(Path.Combine(clientRoot, "tq")).TrimEnd('\\', '/');
-            string cacheKey = tqPath
-                .ToLowerInvariant()
-                .Replace(":", "", StringComparison.Ordinal)
-                .Replace("\\", "_", StringComparison.Ordinal)
-                .Replace("/", "_", StringComparison.Ordinal)
-                .Replace(" ", "_", StringComparison.Ordinal)
-                + "_127.0.0.1";
+            string cacheKey =
+                tqPath
+                    .ToLowerInvariant()
+                    .Replace(":", "", StringComparison.Ordinal)
+                    .Replace("\\", "_", StringComparison.Ordinal)
+                    .Replace("/", "_", StringComparison.Ordinal)
+                    .Replace(" ", "_", StringComparison.Ordinal) + "_127.0.0.1";
             string charsDir = Path.Combine(localAppData, "CCP", "EVE", cacheKey, "cache", "Pictures", "Characters");
             string marker = Path.Combine(charsDir, ".eden-default-portrait-applied");
             string target512 = Path.Combine(charsDir, "90000001_512.jpg");
@@ -480,7 +491,8 @@ internal static partial class Program
     }
 
     private static bool IsListening(int port) =>
-        IPGlobalProperties.GetIPGlobalProperties()
+        IPGlobalProperties
+            .GetIPGlobalProperties()
             .GetActiveTcpListeners()
             .Any(ep => ep.Address.Equals(IPAddress.Loopback) && ep.Port == port);
 

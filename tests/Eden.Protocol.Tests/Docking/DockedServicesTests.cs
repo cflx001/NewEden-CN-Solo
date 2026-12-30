@@ -1,7 +1,9 @@
 using Eden.Data.World.Inventory;
 using Eden.Gameplay.Docking;
+using Eden.Gameplay.Flight;
 using Eden.Gameplay.Inventory;
 using Eden.Protocol.Docking;
+using Eden.Protocol.Flight;
 using Eden.Protocol.PilotSessions;
 using Eden.Protocol.Serialization;
 using Eden.World.Inventory;
@@ -194,7 +196,8 @@ public sealed class DockedServicesTests
         Assert.Equal(3, remainder.Length);
         Assert.Null(remainder[2]);
         var changes = Assert.IsType<Dictionary<long, object?>>(remainder[1]);
-        Assert.Equal(30, changes[5]);
+        // Build 3662168 invCache.OnItemChange maps ixStackSize to the prior quantity and logs a traceback for ixQuantity.
+        Assert.False(changes.ContainsKey((long)InventoryColumn.Quantity));
         Assert.Equal(30, changes[9]);
         Assert.False(changes.ContainsKey(10));
         var row = Assert.IsType<BlueConstructor>(remainder[0]);
@@ -209,6 +212,7 @@ public sealed class DockedServicesTests
         Assert.Equal(5, values[5]);
         var created = context.Notifications[1].Arguments;
         var createdChanges = Assert.IsType<Dictionary<long, object?>>(created[1]);
+        Assert.False(createdChanges.ContainsKey((long)InventoryColumn.Quantity));
         Assert.Equal(0, createdChanges[9]);
         Assert.Equal(25, Assert.IsType<object?[]>(Assert.IsType<BlueConstructor>(created[0]).Arguments[1])[5]);
     }
@@ -263,6 +267,66 @@ public sealed class DockedServicesTests
         );
         Assert.Single(context.Notifications);
         Assert.Empty(inventory.List(pilot.PilotId, pilot.ShipId));
+    }
+
+    [Fact]
+    public void UndockBindsLateHangarReadWithoutLosingShipCargo()
+    {
+        using TestWorld db = new();
+        var pilot = db.Store.FindPilot(1000001)!;
+        using var scope = db.Services.CreateScope();
+        var router = scope.ServiceProvider.GetRequiredService<PilotCallRouter>();
+        var inventory = scope.ServiceProvider.GetRequiredService<IPilotInventory>();
+        var item = Assert.Single(inventory.List(pilot.PilotId, pilot.StationId), i => i.TypeId == InventoryDefinitions.CivilianMinerType);
+        using PilotCallContext context = new(
+            1000001,
+            pilot.Account,
+            [pilot],
+            selected => new(db.Store, selected, TimeProvider.System, new(), db.Objects),
+            10,
+            SignedSettings.Empty
+        );
+        context.Select(pilot);
+        Assert.Null(
+            router.CallWire(context, "@ship", "Add", new object?[] { item.Id, (long)pilot.StationId }, _ => { }, new() { ["flag"] = 5L })
+        );
+        Assert.Same(PilotCallResult.None, context.Flight.Execute(new FlightCommand.Undock(pilot.ShipId)));
+        foreach (long type in new[] { 10004L, 10014L })
+        {
+            var stale = Bind("GetInventory", type, null);
+            Assert.Empty(Assert.IsType<List<object?>>(router.CallWire(context, stale, "List", new object?[] { 4L }, _ => { })));
+            Assert.IsType<PilotCallResult.Failure>(router.Call(context, stale, "Add", new object?[] { item.Id, pilot.ShipId }, _ => { }));
+        }
+
+        var ship = Bind("GetInventoryFromId", pilot.ShipId, 1L);
+        var flags = new List<object?> { 5L };
+        foreach (
+            var rows in new[]
+            {
+                router.CallWire(context, ship, "List", new object?[] { }, _ => { }, new() { ["flag"] = 5L }),
+                router.CallWire(context, ship, "ListByFlags", new object?[] { }, _ => { }, new() { ["flags"] = flags }),
+                router.CallWire(context, ship, "ListByFlags", new object?[] { flags }, _ => { }),
+            }
+        )
+        {
+            var row = Assert.IsType<BlueConstructor>(Assert.Single(Assert.IsType<List<object?>>(rows)));
+            Assert.Equal(item.Id, Assert.IsType<object?[]>(row.Arguments[1])[0]);
+        }
+
+        string Bind(string method, long id, object? param)
+        {
+            object?[] call = [method, new object?[] { id, param }, new Dictionary<string, object?>()];
+            var reply = Assert.IsType<object?[]>(
+                router.CallWire(
+                    context,
+                    "invbroker",
+                    "MachoBindObject",
+                    new object?[] { new object?[] { (long)pilot.SystemId, 5L }, call },
+                    _ => { }
+                )
+            );
+            return Assert.IsType<string>(context.ResolveReference(Assert.IsType<BlueObjectReference>(reply[1]).Id));
+        }
     }
 
     [Fact]

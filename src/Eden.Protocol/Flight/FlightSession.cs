@@ -1251,9 +1251,9 @@ internal sealed partial class FlightSession(
                 _travel.ArrivedAt(_simulatedStamp);
                 RefreshVisibleAsteroids();
                 RefreshWrecks();
-                RefreshMissiles();
                 RefreshNpcs();
                 RefreshPeersCore();
+                RefreshMissiles();
             }
         }
     }

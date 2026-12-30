@@ -352,7 +352,8 @@ internal static partial class Ballpark
             wreck.Position,
             CargoContainerAnchorRules.IsFixed(wreck.AnchorState),
             wreck.Mass,
-            wreck.CorporationId
+            wreck.CorporationId,
+            wreck.Tractor
         );
         return WreckSlim(wreck);
     }
@@ -364,13 +365,18 @@ internal static partial class Ballpark
         SpacePosition position,
         bool fixedInSpace,
         double mass,
-        int corporationId
+        int corporationId,
+        TractorMotion? pull = null
     )
     {
         WriteBallHeader(
             writer,
             id,
-            (byte)(fixedInSpace ? NavigationMode.Rigid : NavigationMode.Stop),
+            (byte)(
+                fixedInSpace ? NavigationMode.Rigid
+                : pull is null ? NavigationMode.Stop
+                : NavigationMode.Goto
+            ),
             radius,
             position,
             (byte)(fixedInSpace ? DestinyBallFlags.Interactive : DestinyBallFlags.Free | DestinyBallFlags.Interactive)
@@ -382,12 +388,16 @@ internal static partial class Ballpark
             writer.Write(-1L);
             writer.Write(corporationId);
             writer.Write(-1);
-            writer.Write(0f);
-            WritePosition(writer, SpacePosition.Zero);
+            writer.Write((float)(pull?.Velocity.Length ?? 0));
+            WritePosition(writer, pull?.Velocity ?? SpacePosition.Zero);
             writer.Write(WreckDefinitions.StationaryAgility);
-            writer.Write(0f);
+            writer.Write(pull is null ? 0f : 1f);
         }
         writer.Write((sbyte)-1);
+        if (!fixedInSpace && pull is not null)
+        {
+            WritePosition(writer, pull.Destination);
+        }
     }
 
     internal static WreckSlimItem WreckSlim(WreckContact wreck) => new(wreck);

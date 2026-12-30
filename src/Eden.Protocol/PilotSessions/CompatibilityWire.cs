@@ -5,7 +5,8 @@ namespace Eden.Protocol.PilotSessions;
 
 internal sealed record OwnerRow(long Id, string Name, int Gender, long? NameId = null, bool IsNpc = false, int TypeId = 1373) : BlueModel
 {
-    public override object ToBlue() => new object?[] { Id, IsNpc ? new BlueUnicode(Name) : Name, TypeId, Gender, NameId };
+    public override object ToBlue() =>
+        new object?[] { Id, IsNpc || !System.Text.Ascii.IsValid(Name) ? new BlueUnicode(Name) : Name, TypeId, Gender, NameId };
 }
 
 internal sealed record OwnerTable(IReadOnlyList<OwnerRow> Owners) : BlueModel

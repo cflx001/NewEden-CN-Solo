@@ -70,7 +70,12 @@ internal sealed partial class FlightSession
 
     internal void StopForCapitalModule()
     {
-        _navigation = new();
+        _navigation = _navigation.Immobilized();
+        // At zero velocity build 3662168 snaps yaw/pitch to the last goto. A warp can leave
+        // that point behind the ship. Seed the tangent and stop in the same Destiny stamp.
+        var heading = _navigation.LastHeading;
+        Update(new DestinyCommand.GotoDirection(Pilot.ShipId, heading.X, heading.Y, heading.Z));
+        Update(new DestinyCommand.SetSpeedFraction(Pilot.ShipId, 0));
         Update(new DestinyCommand.Stop(Pilot.ShipId));
         Update(new DestinyCommand.SetBallVelocity(Pilot.ShipId, 0, 0, 0));
         PublishMotion();

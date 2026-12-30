@@ -11,8 +11,13 @@ using Eden.Protocol.Serialization;
 namespace Eden.Protocol.Loot;
 
 [Injectable]
-internal sealed class LootHandler(IWrecks wrecks, ICargoJettison jettison, TimeProvider clock, IDeployedCargoContainers? deployed = null)
-    : ISelectedPilotCallHandler
+internal sealed class LootHandler(
+    IWrecks wrecks,
+    ICargoJettison jettison,
+    TimeProvider clock,
+    IDeployedCargoContainers? deployed = null,
+    IPilotCapitalTravel? travel = null
+) : ISelectedPilotCallHandler
 {
     public PilotCallResult Call(
         PilotCallContext context,
@@ -50,6 +55,7 @@ internal sealed class LootHandler(IWrecks wrecks, ICargoJettison jettison, TimeP
                 !JetcanRules.IsJetcan(id)
                     && !context.Flight.VisibleWrecks.Any(w => w.Id == id)
                     && context.Flight.LocalObject(id)?.Skyhook is null
+                    && context.Flight.LocalObject(id)?.GroupId != MobileTractorRules.GroupId
                 || deployed?.HandlesDeployed(id) == true
             )
         )
@@ -84,6 +90,44 @@ internal sealed class LootHandler(IWrecks wrecks, ICargoJettison jettison, TimeP
                     WreckWireDefinitions.BindingPrefix + id.ToString(CultureInfo.InvariantCulture),
                     PilotBindingLifetime.Location
                 );
+            }
+            if (contents.Container.GroupId == MobileTractorRules.GroupId && method is "Add" or "MultiAdd")
+            {
+                return new PilotCallResult.Failure("Only the tractor unit can deposit items in this cargo bay.");
+            }
+            if (contents.Container.GroupId == MobileTractorRules.GroupId && method is "StackAll" or "MultiMerge" && travel is not null)
+            {
+                IReadOnlyList<InventoryStackMerge>? operations = null;
+                if (method == "StackAll")
+                {
+                    object? flag = args.Length == 1 ? args[0] : keywords?.GetValueOrDefault("flag");
+                    if (
+                        args.Length > 1
+                        || keywords?.Keys.Any(k => k != "flag" || args.Length != 0) == true
+                        || flag is not null && !Equals(flag, (long)InventoryFlag.Cargo) && !Equals(flag, 0L)
+                    )
+                    {
+                        throw new InvalidDataException("Choose the tractor cargo bay.");
+                    }
+                }
+                else if (args is [List<object?> rows, long source] && source == id && keywords is not { Count: > 0 })
+                {
+                    operations = rows.Select(row =>
+                            BlueRead.Tuple(row, 3) is [long from, long target, long n] && n is > 0 and <= int.MaxValue
+                                ? new InventoryStackMerge(from, target, (int)n)
+                                : throw new InvalidDataException("Invalid tractor stack merge.")
+                        )
+                        .ToArray();
+                }
+                else
+                {
+                    throw new InvalidDataException("Merge stacks within this tractor unit.");
+                }
+                foreach (var change in travel.StackTractor(context.Pilot.PilotId, id, operations))
+                {
+                    InventoryChangesWire.NotifyItemChange(context, change);
+                }
+                return PilotCallResult.None;
             }
             if (method == "GetSelfInvItem" && args.Length == 0)
             {

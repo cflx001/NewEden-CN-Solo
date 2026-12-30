@@ -544,6 +544,82 @@ public sealed partial class AgencyTests
 
     private static Dictionary<string, object?> Fields(object? value) => BlueRead.Fields(Assert.IsType<BlueInstance>(value).State);
 
+    [Fact]
+    public void SoloDirectoryProjectsUnvisitedCombatAndSignalsWithoutSpawningAnything()
+    {
+        using Fixture fixture = new();
+        PassiveCatalogFixture.LoadCombatAnomalyWorld(fixture.Database.CatalogPath);
+        var directory = fixture.Db.Services.GetRequiredService<IAgencyDirectory>();
+        foreach (var (page, method) in new[] { (AgencyPage.Combat, "GetSoloCombat"), (AgencyPage.Signatures, "GetSoloSignatures") })
+        {
+            var preview = directory.Browse(page, fixture.Clock.Now);
+            Assert.Contains(preview, s => s.SystemId == CombatAnomalyRules.SystemId && s.DungeonId > 0 && s.NameId > 0);
+            Assert.Equal(preview, directory.Browse(page, fixture.Clock.Now + 1));
+            var wire = Assert.IsType<Dictionary<long, object?>>(fixture.Reply("dungeonInstanceCacheMgr", method));
+            var slots = Assert.IsType<List<object?>>(wire[CombatAnomalyRules.SystemId]);
+            Assert.All(slots, row => Assert.Equal(6, Assert.IsType<object?[]>(row).Length));
+        }
+        using WorldDbContext db = new(fixture.Db.Path);
+        Assert.Empty(db.Set<WorldCombatAnomaly>());
+        var sites = fixture.Db.Services.GetRequiredService<ICombatAnomalies>();
+        var actual = sites.List(CombatAnomalyRules.SystemId, fixture.Clock.Now);
+        Assert.Equal(
+            actual.Select(s => s.DungeonId).Order(),
+            directory
+                .Browse(AgencyPage.Combat, fixture.Clock.Now)
+                .Where(s => s.SystemId == CombatAnomalyRules.SystemId)
+                .Select(s => s.DungeonId)
+                .Order()
+        );
+    }
+
+    [Fact]
+    public void UnpreparedSoloDirectoryFailsThePageWithoutEscapingTheRouter()
+    {
+        using Fixture f = new();
+        PassiveCatalogFixture.LoadCombatAnomalyWorld(f.Database.CatalogPath);
+        using LiveWorld live = new(f.Database, f.Clock, _ => { });
+        // Resolve session services before the dispatch guard, leaving the site definitions cold.
+        Assert.IsType<PilotCallResult.Success>(f.Call("custom_agency_provider", "get_content_data"));
+        using var guard = GameplaySqlGuard.Begin();
+        using var requests = new CatalogReadScope().Begin();
+        foreach (string method in new[] { "GetSoloCombat", "GetSoloOre", "GetSoloSignatures" })
+        {
+            Assert.IsType<PilotCallResult.Failure>(f.Call("dungeonInstanceCacheMgr", method));
+            Assert.True(GameplaySqlGuard.IsActive);
+        }
+        Assert.IsType<PilotCallResult.Success>(f.Call("custom_agency_provider", "get_content_data"));
+    }
+
+    [Fact]
+    public void SoloPagesUsePreparedCatalogWithGameplaySqlGuard()
+    {
+        using Fixture f = new();
+        PassiveCatalogFixture.LoadCombatAnomalyWorld(f.Database.CatalogPath);
+        using LiveWorld live = new(f.Database, f.Clock, _ => { });
+        using (CatalogDbContext catalog = new(f.Database.CatalogPath))
+        {
+            ExplorationCatalogPreparation.Prepare(catalog);
+        }
+        using var guard = GameplaySqlGuard.Begin();
+        using var requests = new CatalogReadScope().Begin();
+        foreach (string method in new[] { "GetSoloCombat", "GetSoloOre", "GetSoloSignatures", "GetSoloCombat" })
+        {
+            var result = f.Call("dungeonInstanceCacheMgr", method);
+            var reply = Assert.IsType<PilotCallResult.Success>(result).Reply;
+            var rows = BlueMarshal.Decode(BlueMarshal.Encode(reply.ToBlue()));
+            if (method == "GetSoloOre")
+            {
+                // This combat-only fixture has no ore. Empty Python dictionaries carry no key type.
+                Assert.Empty(Assert.IsAssignableFrom<System.Collections.IDictionary>(rows));
+            }
+            else
+            {
+                Assert.Contains((long)CombatAnomalyRules.SystemId, Assert.IsType<Dictionary<long, object?>>(rows).Keys);
+            }
+        }
+    }
+
     private sealed class Fixture : IDisposable
     {
         internal TestClock Clock { get; } = new();

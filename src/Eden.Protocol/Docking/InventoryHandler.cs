@@ -61,6 +61,34 @@ internal sealed class InventoryHandler(
     internal static long? ListFlag(object?[] args, Dictionary<string, object?>? keywords) =>
         (args.Length == 0 ? keywords?.GetValueOrDefault("flag") : args[0]) as long?;
 
+    // Build 3662168 sends flags as a keyword. Older controllers pass the same list positionally.
+    internal static List<object?>? RequestedFlags(object?[] args, Dictionary<string, object?>? keywords) =>
+        (args, keywords) switch
+        {
+            ([], not null) when keywords.GetValueOrDefault("flags") is List<object?> flags => flags,
+            ([List<object?> flags], null or { Count: 0 }) => flags,
+            _ => null,
+        };
+
+    internal static PilotCallResult ListSelected(List<object?> flags, Func<long, PilotCallResult> list)
+    {
+        if (flags.Any(value => value is not long))
+        {
+            return new PilotCallResult.Failure("Choose inventory flags.");
+        }
+        List<InventoryRow> rows = [];
+        foreach (long flag in flags.Cast<long>().Distinct())
+        {
+            var result = list(flag);
+            if (result is not PilotCallResult.Success { Reply: BlueList<InventoryRow> page })
+            {
+                return result;
+            }
+            rows.AddRange(page.Items);
+        }
+        return new BlueList<InventoryRow>(rows);
+    }
+
     private BlueList<InventoryRow> List(DockedPilot pilot, string service, long? flag, bool showQaFilament = false)
     {
         List<InventoryRow> result = [];
@@ -566,12 +594,7 @@ internal sealed class InventoryHandler(
                     ? List(pilot, service, (long)InventoryFlag.FighterBay)
                     : new PilotCallResult.Failure("Fighter bay listing does not accept arguments.");
             }
-            if (
-                method == "ListByFlags"
-                && args.Length == 0
-                && keywords?.GetValueOrDefault("flags") is List<object?> flags
-                && flags.All(f => f is long)
-            )
+            if (method == "ListByFlags" && RequestedFlags(args, keywords) is { } flags && flags.All(f => f is long))
             {
                 bool showQaFilament = VoidSpaceHandler.CanEnter(context, voidSpace);
                 return new BlueList<InventoryRow>(
@@ -612,12 +635,22 @@ internal sealed class InventoryHandler(
             ("corpStationMgr", "DoStandingCheckForStationService") when pilot.Position is null && args is [(long)StationService.Fitting] =>
                 CheckDockedFitting(pilot.PilotId, keywords),
             ("corpFittingMgr", "GetCommunityFittings") => BlueEmpty.IndexedDictionary,
+            // A station tree can finish loading after Undock. Never turn its late read into a writable hold.
             ("invbroker", "GetInventory")
-                when pilot.Position is null
-                    && (
-                        args is [(long)InventoryContainerId.Hangar, ..]
-                        || pilot.InStructure && args is [(long)InventoryContainerId.Structure, ..]
-                    ) => context.Reference("@hangar", PilotBindingLifetime.Location),
+                when pilot.Position is not null
+                    && args is [(long)InventoryContainerId.Hangar or (long)InventoryContainerId.Structure, ..]
+                    && args.Length <= 2 => context.Reference("@departed-hangar", PilotBindingLifetime.Location),
+            ("@departed-hangar", "List" or "ListByFlags") => BlueEmpty.List,
+            ("@departed-hangar", _) => new PilotCallResult.Failure("Dock to access the hangar."),
+            ("@hangar", "ListByFlags") when RequestedFlags(args, keywords) is { } requested => ListSelected(
+                requested,
+                flag => Call(context, service, "List", [flag])
+            ),
+            ("invbroker", "GetInventory")
+                when pilot.Position is null && !pilot.InStructure && args is [(long)InventoryContainerId.Hangar, ..] => context.Reference(
+                "@hangar",
+                PilotBindingLifetime.Location
+            ),
             // Native item menus walk container/ship ancestors with GetInventoryFromId
             // until GetSelfInvItem reaches the station. Reuse the existing personal hangar binding.
             ("invbroker", "GetInventoryFromId")

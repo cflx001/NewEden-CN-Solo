@@ -79,11 +79,24 @@ internal sealed partial class PilotAssetStore
                     }
                     continue;
                 }
+                if (items.Find(id) is not { Singleton: true } item || item.OwnerId != pilotId)
+                {
+                    continue;
+                }
+
+                // uix.GetItemName unconditionally reads cfg.evelocations for a scooped deployable.
+                // An unnamed location row lets the client retain the localized type name.
                 if (
-                    items.Find(id) is { Singleton: true } item
-                    && item.OwnerId == pilotId
-                    && Location(world, catalog, item.LocationId) is not null
+                    item.FlagId == (int)InventoryFlag.Cargo
+                    && world.Ships.Find(item.LocationId)?.OwnerId == pilotId
+                    && catalog.FittingType(item.TypeId) is { CategoryId: (int)InventoryCategory.Deployable }
                 )
+                {
+                    names.Add(new(item.Id, null));
+                    continue;
+                }
+
+                if (Location(world, catalog, item.LocationId) is not null)
                 {
                     if (item.FlagId == (int)InventoryFlag.AssetSafety && world.Set<SavedAssetSafety>().Find(id) is { } wrap)
                     {
@@ -95,7 +108,10 @@ internal sealed partial class PilotAssetStore
                             || item.FlagId == (int)InventoryFlag.StructureDeliveries && item.LocationId >= StructureRules.FirstStructureId
                         )
                         && catalog.FittingType(item.TypeId) is { } type
-                        && Enum.IsDefined((PersonalAssetContainerGroup)type.GroupId)
+                        && (
+                            type.CategoryId == (int)InventoryCategory.Deployable
+                            || Enum.IsDefined((PersonalAssetContainerGroup)type.GroupId)
+                        )
                     )
                     {
                         names.Add(new(item.Id, world.Set<SavedCargoContainer>().Find(item.Id)?.Name));

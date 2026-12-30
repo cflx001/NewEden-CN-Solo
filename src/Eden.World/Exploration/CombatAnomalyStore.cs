@@ -27,6 +27,30 @@ internal sealed partial class CombatAnomalyStore(
     IResourceWarsExpeditions? resourceWars = null
 ) : ICombatAnomalies, IDedComplexTravel, IDedEscalations, IAgencyActivities, IAgencyActivitySimulation
 {
+    internal static CombatAnomalyDefinition[] Eligible(
+        ImmutableArray<CombatAnomalyDefinition> definitions,
+        SleeperSiteClasses? sleeperClasses,
+        bool signature,
+        NpcPirateFaction? faction,
+        bool majorThreat,
+        double security
+    ) =>
+        definitions
+            .Where(d =>
+                sleeperClasses is { } classes
+                    ? !signature && classes.Contains(d.WormholeClass) && d.WormholeKind == WormholeSiteKind.Combat
+                    : d.WormholeClass == 0
+                        && (d.Faction == faction || d.Faction == NpcPirateFaction.RogueDrones)
+                        && (!d.RequiresMajorThreat || majorThreat)
+                        && (
+                            signature
+                                ? d.Difficulty <= ProbeScanRules.MaximumSignatureDifficulty
+                                : AnomalyEncounterRules.Allows(d.Name, security)
+                        )
+            )
+            .OrderBy(d => d.DungeonId)
+            .ToArray();
+
     private sealed record SiteSlotIdentity(long Id, int Slot);
 
     private sealed record View(
@@ -202,21 +226,7 @@ internal sealed partial class CombatAnomalyStore(
             }
             double security = catalog.Read(CatalogData.Client.Systems, (long)systemId)?.SecurityStatus ?? 0.7;
             var upgrades = Eden.World.Sovereignty.SovereigntySites.Read(database.Path, catalog, systemId);
-            var eligible = _definitions
-                .Where(d =>
-                    sleeperClasses is { } classes
-                        ? !signature && classes.Contains(d.WormholeClass) && d.WormholeKind == WormholeSiteKind.Combat
-                        : d.WormholeClass == 0
-                            && (d.Faction == faction || d.Faction == NpcPirateFaction.RogueDrones)
-                            && (!d.RequiresMajorThreat || majorThreat || upgrades.Major > 0)
-                            && (
-                                signature
-                                    ? d.Difficulty <= ProbeScanRules.MaximumSignatureDifficulty
-                                    : AnomalyEncounterRules.Allows(d.Name, security)
-                            )
-                )
-                .OrderBy(d => d.DungeonId)
-                .ToArray();
+            var eligible = Eligible(_definitions, sleeperClasses, signature, faction, majorThreat || upgrades.Major > 0, security);
             if (eligible.Length == 0)
             {
                 _views[key] = new(version, provider.Identity.Generation, long.MaxValue, [], majorThreat, pirates);
@@ -263,7 +273,8 @@ internal sealed partial class CombatAnomalyStore(
                 }
                 long id = nextId ?? NextSiteId(world);
                 nextId = checked(id + 1);
-                uint choice = NpcSpawnRules.Seed(systemId, slot, checked((int)(id - CombatAnomalyRules.FirstSiteId)));
+                // The first generation must agree with the read-only Agency preview regardless of travel order.
+                uint choice = NpcSpawnRules.Seed(systemId, slot, site is null ? 0 : checked((int)(id - CombatAnomalyRules.FirstSiteId)));
                 var choices = eligible;
                 if (slot >= AnomalyEncounterRules.SitesPerSystem)
                 {

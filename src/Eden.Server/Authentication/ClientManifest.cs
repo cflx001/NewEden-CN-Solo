@@ -29,6 +29,20 @@ internal static class ClientManifest
         return result;
     }
 
+    // Repeated local logins can present the previously published HUD code entry.
+    // Canonical validation of every other entry stays identical to a first launch.
+    internal static byte[] ReadSoloPrefix(byte[] manifest)
+    {
+        if (
+            manifest.Length >= PrefixLength
+            && manifest.AsSpan(CodeHashOffset, SHA256.HashSizeInBytes).SequenceEqual(Convert.FromHexString(SoloHudBuild.CodeHash))
+        )
+        {
+            return ReadOriginalPrefix(WithCodeHash(manifest[..PrefixLength], OriginalCodeHash));
+        }
+        return ReadOriginalPrefix(manifest);
+    }
+
     internal static byte[] ReadOriginalPrefix(byte[] manifest)
     {
         if (manifest.Length < PrefixLength)

@@ -170,7 +170,7 @@ public sealed class StructureControlTests
         var dockedInfo = Assert.IsType<DogmaAllInfo>(Call("dogmaIM", "GetAllInfo", [true, true, true]).Reply);
         Assert.Contains(structure.Id, dockedInfo.StructureInfo!.Keys);
         Assert.Contains(docked.ShipId, dockedInfo.ShipInfo.Keys);
-        CheckPersonalHangar();
+        var cached = CheckPersonalHangar();
         Call(
             "beyonce",
             "MachoBindObject",
@@ -183,7 +183,7 @@ public sealed class StructureControlTests
         Assert.False(context.Flight.InBallpark);
         context.Flight.Updates.Clear();
         Call("structureControl", "TakeControl", [structure.Id]);
-        CheckPersonalHangar();
+        Assert.Equal(cached.Id, CheckPersonalHangar().Id);
         Assert.Equal(structure.Id, context.ControlledStructureId);
         Assert.Equal(docked.ShipId, context.Pilot.ShipId);
         Assert.Equal(f.PilotId, Call("structureControl", "GetStructurePilot", [structure.Id]).Reply.ToBlue());
@@ -202,7 +202,8 @@ public sealed class StructureControlTests
             router.Call(context, "structureDocking", "Undock", new object?[] { structure.Id, long.MaxValue }, _ => { })
         );
         var reference = Assert.IsType<BlueObjectReference>(Call("invbroker", "GetInventoryFromId", [structure.Id]).Reply.ToBlue());
-        string inventory = context.ResolveReference(reference.Id)!;
+        Assert.Equal(cached.Id, reference.Id);
+        string inventory = context.ResolveReference(cached.Id)!;
         Assert.StartsWith("@structure-inventory:", inventory);
         Assert.Equal(structure.Id, Assert.IsType<InventoryRow>(Call(inventory, "GetSelfInvItem", []).Reply).Id);
         var visible = Assert.IsType<BlueList<InventoryRow>>(Call(inventory, "List", []).Reply).Items;
@@ -354,17 +355,18 @@ public sealed class StructureControlTests
         void Install(long item, int flag) =>
             Call(inventory, "MultiAdd", [new List<object?> { item }, docked.ShipId], new() { ["flag"] = (long)flag });
 
-        void CheckPersonalHangar()
+        BlueObjectReference CheckPersonalHangar()
         {
             var hangar = Assert.IsType<BlueObjectReference>(Call("invbroker", "GetInventory", [10014L, null]).Reply.ToBlue());
             string service = context.ResolveReference(hangar.Id)!;
-            Assert.Equal("@hangar", service);
+            Assert.Equal($"@structure-inventory:{structure.Id}", service);
             var row = Assert.IsType<InventoryRow>(Call(service, "GetSelfInvItem", []).Reply);
             Assert.Equal(structure.Id, row.Id);
             Assert.Equal(structure.Profile.TypeId, row.TypeId);
             Assert.Equal(structure.CorporationId, row.OwnerId);
             var items = Assert.IsType<BlueList<InventoryRow>>(Call(service, "List", [4L]).Reply).Items;
             Assert.Contains(items, item => item.Id == docked.ShipId && item.LocationId == structure.Id);
+            return hangar;
         }
     }
 

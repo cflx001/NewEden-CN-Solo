@@ -31,6 +31,7 @@ internal sealed partial class AutoMiningHandler(
     private AutoMiningOptions? _options;
     private AutoMiningOptions Options => _options ?? AutoMiningOptions.Default;
     private FlightSession? _flight;
+    internal bool Running => _flight is not null;
     private long _ship;
     private int _system;
     private long _nextDecision;

@@ -59,6 +59,9 @@ public sealed class NavigationState
 
     public NavigationState Copy() => (NavigationState)MemberwiseClone();
 
+    // Immobilization removes every outstanding navigation order but keeps the direction of travel.
+    public NavigationState Immobilized() => new() { LastHeading = Velocity.Length > 0 ? Velocity.Unit : Direction ?? LastHeading };
+
     public void SetVelocity(SpacePosition velocity) => Velocity = velocity;
 
     public void AdoptHull()

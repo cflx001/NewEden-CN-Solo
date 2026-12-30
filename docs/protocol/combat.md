@@ -4,6 +4,42 @@
 
 Targeting, health, weapons, NPC populations and behavior, losses, wrecks and repairs.
 
+## Automatic focus fire
+
+Eden adds a per-character opt-in for directed turret and missile fire.
+The [Solo HUD](modding.md#solo-hud-build-3662168) calls `edenAutoFire.GetEnabled(charID)` and
+`SetEnabled(charID, bool)`. Both reject stale character IDs. Only a transition changes the setting and releases
+automatic cycles. The server replies with the current boolean. A repeated request preserves manual holds.
+The button refreshes every 2.5 seconds, ignores stale replies after a ship change and displays pending state
+when a reply fails. No weapon or target ID is accepted by the HUD RPC.
+
+Local chat remains available with `!autofire on`, `!autofire off`,
+`!autofire next` or `!autofire status` in Local, including delayed Local. Staff with slash access can use
+`/autofire` with the same options. Only the enabled bit survives a reconnect. The default is off.
+
+Build 3662168, `code.ccp` SHA-256 `37fb2af4fa0ec5c8fa320f34cd28c8b7dbf4917418336b38cba20a7860db0368`,
+routes slash input through a role check in `xmppchatwindow.pyj` lines 1159–1160 and 1239–1248. Regular text uses
+`SendGroupChat` at 1364. Lines 531–540 and 1165–1170 match the sender echo by message ID. The server echoes a
+local command only to its sender, omits it from channel history and drains the selected session's queue before
+advancing weapon payments. The chat thread never runs a combat operation.
+
+`targetMgr.pyj` lines 1309–1310 change the local selection. Lines 1589 and 1613–1619 send lock and unlock calls.
+Use the first eligible completed lock and keep it until lost or cycled with `next`. No lock is requested by this feature.
+Compare the EVE.js targeting reference recorded under [target cancellation](#target-scan-cancellation-after-completion).
+`shipmodulebutton.pyj` lines 1565–1580 and `godma.pyj` lines 1176 and 2441 pass item, effect, target and repeat.
+The server uses that activation path and existing controllers. It rechecks player eligibility on paid repeats.
+Full high-security safety also suppresses legal player engagements for automatic fire. Manual rules remain intact.
+
+Weapons on the active ship must be online, supported and ready. A bank starts through its master. Manual activation
+or stop reserves the bank until all locks clear or the pilot explicitly re-arms automatic fire. Switching focus and
+turning it off cancel only automatic cycles. Cooldowns and projectiles already in flight remain in force.
+Targets are visible NPCs and pilot ships. Structures, drones, area effects, Vorton chains, festival and breacher launchers
+and [auto-targeting ammunition](https://wiki.eveuniversity.org/Missiles) are excluded. Safety permits some friendly
+targets, especially in null security space. Disable focus fire before locking ships for assistance.
+
+Validation uses `AutoFireTests`, `PilotTurretTests` and `PilotMissileTests` with resident worlds, including the chat
+and lock path through a session tick. Live client acceptance remains pending.
+
 ## Cluster Visualizer spawn pool evidence
 
 The initial protocol review established the client contract below. The [resident mining fleet](#resident-mining-fleet-clusters)
@@ -2776,3 +2812,42 @@ The [affected-class validation](information.md#probe-scan-requests-and-ship-chan
 **Live acceptance.** Not performed; agent client testing is disabled.
 
 **Optional maintainer checks.** None.
+
+## Module and lock feedback
+
+Local Solo HUD, build 3662168, revision 2026-12-30 (round 5). Ship and client must upgrade together.
+
+- Capital forced stops record the velocity tangent, falling back to the command or last heading.
+  A fresh navigation state drops warp, follow, throttle and velocity. Send GotoDirection along that
+  tangent, SetSpeedFraction(0), Stop and SetBallVelocity(0,0,0) in one Destiny stamp. The old goto
+  can be behind a ship leaving warp. Compare Carbon [Ball](https://github.com/carbonengine/destiny/blob/main/src/Ball.cpp)
+  and [Ballpark](https://github.com/carbonengine/destiny/blob/main/src/Ballpark.cpp).
+  In a copied Paladin encounter, the native model quaternion flipped by 180 degrees at the old stop
+  and retained its heading at the updated stop.
+- A lethal first shot may deliver both OnGodmaShipEffect edges in one frame. ShipModuleButton queues
+  DoActivateRampsThread. IdleRamps now invalidates queued starts, including a start superseded by a
+  later activation. Preserve the native worker, deactivation deadline, reload and active cycle rules.
+  Verified against native module buttons during automated pulse fire and manual repair and Bastion stops.
+- OnTarget('edenScan', id, None) marks a response scan accepted by the server. Call the native
+  StartLockTarget(id, 1) only for an untracked target. OnTarget('edenCancelScan', id, None) ends
+  a pending display via FailLockTarget. A manual AddTarget can join the existing scan. Ordinary
+  OnTarget('add', ...) remains the only completion. Retry checks use a five-second interval.
+  Accepted scans use normal lock time. Observed 15 native starts and 15 completions on a copied
+  Paladin run, with the bracket timers running between the two edges.
+
+## Solo response and resource targets
+
+The HUD passes the user setting `autoTargetBack` (0 through 12) with `edenAutoFire.GetEnabled`.
+The one-argument form remains supported. A session tracks visible NPCs with a non-silent incoming lock,
+retries on a five-second clock and uses the manual acquisition checks. Manual unlocks suppress immediate
+reacquisition. This switch works independently of auto-fire. The HUD defers automatic lock requests to this
+queue and retains manual targeting and native notifications.
+
+The existing auto-fire toggle also dispatches fitted harvesters and idle, launched, controlled mining drones.
+The session uses ordinary mining cycles and drone orders. Manual orders, active routes and ship changes have
+priority. Shooting stays on the established activation and safety path.
+
+Guided missiles keep the client's target-follow motion until detonation. Contact updates precede missile
+birth. Nonfatal NPC missile damage follows the flight update, while fatal hits keep capsule ordering.
+A narrow 125 ms read burst shares world advancement across read requests. Every reply is evaluated afresh.
+Combat, movement and inventory mutations still advance normally.

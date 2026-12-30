@@ -50,7 +50,8 @@ internal sealed class PilotServices(
     Eden.Protocol.Exploration.VoidSpaceHandler? voidSpace = null,
     Eden.Protocol.Exploration.DungeonEditorHandler? dungeonEditor = null,
     Eden.Protocol.Exploration.AbyssalPlaytestHandler? abyssalPlaytest = null,
-    FittingOperations? stabilityFitting = null
+    FittingOperations? stabilityFitting = null,
+    Eden.Protocol.Combat.AutoFireHandler? autoFire = null
 ) : IPilotSession
 {
     public async Task RunAsync(
@@ -129,7 +130,8 @@ internal sealed class PilotServices(
             voidSpace: voidSpace,
             dungeonEditor: dungeonEditor,
             abyssalPlaytest: abyssalPlaytest,
-            stabilityFitting: stabilityFitting
+            stabilityFitting: stabilityFitting,
+            autoFire: autoFire
         );
         long? CountdownDeadline() => context.SafeLogoff?.Deadline ?? context.ActiveFlight?.SelfDestructTime;
 

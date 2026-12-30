@@ -21,6 +21,7 @@ internal static class ExplorationCatalogPreparation
         _ = HackingCatalog.LootGroups(catalog);
         _ = WormholeEnvironmentStore.Environments(catalog);
         _ = AgencyDirectory.IceSystems(catalog);
+        AgencyDirectory.PrepareBrowse(catalog);
         IncursionStore.PrepareCatalog(catalog);
         AbyssalLootCatalog.Prepare(catalog);
         ProvingCatalog.Prepare(catalog);

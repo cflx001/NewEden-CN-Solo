@@ -39,11 +39,11 @@ internal sealed class WalletHandler(IPilotWalletReader wallet, TimeProvider cloc
         {
             return new BlueList<WalletEntryTypeReply>(wallet.EntryTypes().Select(type => new WalletEntryTypeReply(type)).ToArray());
         }
-        if (method == "GetCashBalance" && args is [] or [0L] or [false])
+        if (method == "GetCashBalance" && args is [] or [0L or false] or [0L or false, null or (long)WalletAccountKey.Cash])
         {
             return Isk(wallet.Balance(context.Pilot.PilotId));
         }
-        if (method != "GetTransactions" || args is not [(long)WalletAccountKey.Cash, var year, var month, false])
+        if (method != "GetTransactions" || args is not [(long)WalletAccountKey.Cash, var year, var month, false or 0L])
         {
             return PilotCallResult.Unsupported;
         }

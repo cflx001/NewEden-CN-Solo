@@ -154,11 +154,15 @@ internal sealed partial class PilotCapitalTravelStore
     internal static IEnumerable<SavedCynoDeployable> MobileDisruptors(WorldAction world, int system, long now) =>
         MobileRows(world, system, now).AsEnumerable().Where(row => InterdictionRules.MobileDisruptor(row.TypeId));
 
-    internal static SavedCynoDeployable? MobileDisruptorTarget(WorldAction world, long id, int system, long now) =>
-        world is EconomyTransaction
-        && MobileTarget(world, id, now) is { } row
-        && row.SystemId == system
-        && InterdictionRules.MobileDisruptor(row.TypeId)
+    // These objects share the persisted MobileDisruptor missile target kind, never the warp interdiction check.
+    private static bool MobileDamageable(int type) =>
+        InterdictionRules.MobileDisruptor(type) || MobileTractorRules.Supports(type) || MobileUtilityRules.Supports(type);
+
+    internal static IEnumerable<SavedCynoDeployable> MobileDamageTargets(WorldAction world, int system, long now) =>
+        MobileRows(world, system, now).AsEnumerable().Where(row => MobileDamageable(row.TypeId));
+
+    internal static SavedCynoDeployable? MobileDamageTarget(WorldAction world, long id, int system, long now) =>
+        world is EconomyTransaction && MobileTarget(world, id, now) is { } row && row.SystemId == system && MobileDamageable(row.TypeId)
             ? row
             : null;
 

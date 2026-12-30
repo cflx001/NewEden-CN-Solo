@@ -20,7 +20,8 @@ internal sealed class MissileHandler(
     IPilotMissiles missiles,
     TargetingHandler targeting,
     CharacterInteractionHistoryHandler? history = null,
-    Eden.Gameplay.Structures.IStructureContacts? structures = null
+    Eden.Gameplay.Structures.IStructureContacts? structures = null,
+    AutoFireSession? autoFire = null
 ) : IModuleEffectSource, IDisposable
 {
     internal const string EffectName = "useMissiles";
@@ -33,12 +34,21 @@ internal sealed class MissileHandler(
         long StartTime,
         long Repeats,
         IReadOnlyList<MissileLauncher> Launchers,
+        bool AutomaticFire = false,
         bool Stopping = false
     );
 
     private readonly Dictionary<long, Cycle> _cycles = [];
     private long _pilotId;
     private long _shipId;
+
+    internal void StopAutoFire(PilotCallContext context)
+    {
+        foreach (var cycle in _cycles.Values.Where(c => c.AutomaticFire).ToArray())
+        {
+            Stop(context, cycle);
+        }
+    }
 
     public void CancelModule(PilotCallContext context, long module)
     {
@@ -143,16 +153,26 @@ internal sealed class MissileHandler(
             clock.GetTimestamp(),
             now,
             result.Launcher.Repeats ? repeats : 0,
-            launches.Select(l => l.Launcher).ToArray()
+            launches.Select(l => l.Launcher).ToArray(),
+            AutomaticFire: continuing ? _cycles[module].AutomaticFire : autoFire?.Starting == module
         );
         _cycles[result.Launcher.ItemId] = cycle;
         if (!continuing)
         {
+            if (!cycle.AutomaticFire)
+            {
+                autoFire?.Hold(cycle.Launchers.Select(w => w.ItemId));
+            }
             Notify(context, cycle, true);
         }
         foreach (var launch in launches)
         {
             MagazineWire.NotifyState(context, launch.Magazine, now);
+        }
+        if (target is null)
+        {
+            // An auto-targeting launcher can choose a new reinforcement between frames.
+            context.Flight.RefreshNpcs();
         }
         context.Flight.RefreshMissiles();
     }
@@ -232,6 +252,11 @@ internal sealed class MissileHandler(
             {
                 try
                 {
+                    if (cycle.AutomaticFire && autoFire?.CanRepeat(context, cycle.Target, cycle.Launcher.ItemId) != true)
+                    {
+                        Stop(context, cycle);
+                        continue;
+                    }
                     Start(context, cycle.Launcher.ItemId, cycle.Launcher.Automatic ? null : cycle.Target, cycle.Repeats - 1, true);
                     continue;
                 }
@@ -281,6 +306,7 @@ internal sealed class MissileHandler(
             {
                 if (_cycles.Values.FirstOrDefault(c => c.Launchers.Any(l => l.ItemId == id)) is { } cycle)
                 {
+                    autoFire?.Hold(cycle.Launchers.Select(w => w.ItemId));
                     _cycles[cycle.Launcher.ItemId] = cycle with { Stopping = true };
                 }
                 return PilotCallResult.None;

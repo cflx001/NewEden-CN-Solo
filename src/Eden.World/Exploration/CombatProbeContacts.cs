@@ -204,7 +204,14 @@ internal static class CombatProbeContacts
             var position = PilotCapitalTravelStore.MobilePosition(deployable);
             if (
                 inRange(position)
-                && catalog.FittingType(deployable.TypeId) is { GroupId: CynoInhibitorGroup or DeployableCynoGeneratorGroup } type
+                && catalog.FittingType(deployable.TypeId)
+                    is {
+                        GroupId: CynoInhibitorGroup
+                            or DeployableCynoGeneratorGroup
+                            or MobileTractorRules.GroupId
+                            or MobileUtilityRules.ScanInhibitorGroup
+                            or MobileUtilityRules.JumpGroup
+                    } type
             )
             {
                 yield return Contact(

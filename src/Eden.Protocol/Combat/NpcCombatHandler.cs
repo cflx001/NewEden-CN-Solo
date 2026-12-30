@@ -210,7 +210,16 @@ internal sealed class NpcCombatHandler(
 
     private void Notify(PilotCallContext context, NpcShot shot)
     {
-        context.NotificationsBeforeFlight.Add(new DamageMessageNotification(CombatMessages.Incoming(shot)));
+        // The inbound missile must detonate in the park before presenting the hit.
+        var hit = new DamageMessageNotification(CombatMessages.Incoming(shot));
+        if (shot.IsMissile && shot.Capsule is null)
+        {
+            context.Notifications.Add(hit);
+        }
+        else
+        {
+            context.NotificationsBeforeFlight.Add(hit);
+        }
         if (!shot.IsMissile)
         {
             context.Flight.NotifyNpcWeapon(shot.NpcId, shot.Weapon);

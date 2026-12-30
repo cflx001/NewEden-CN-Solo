@@ -9,6 +9,11 @@ using Eden.Gameplay.Inventory;
 using Eden.Gameplay.Mining;
 using Eden.Gameplay.Skills;
 using Eden.Infrastructure.Diagnostics;
+using Eden.Protocol.Combat;
+using Eden.Protocol.Drones;
+using Eden.Protocol.Flight;
+using Eden.Protocol.PilotSessions;
+using Eden.Protocol.Targeting;
 using Eden.Protocol.Tests.Persistence;
 using Eden.World.Catalog;
 using Eden.World.Fittings;
@@ -36,7 +41,45 @@ public sealed class MiningDroneLifecycleTests
         return f;
     }
 
-    private static long Launch(Fixture f, LiveWorld live, bool ice, DroneOrder order)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HudAssignsLaunchedMinersAndStopsWhenResourceIsUnlocked(bool ice)
+    {
+        using var f = Prepare(ice);
+        using LiveWorld live = new(new(f.Base.Db.Path), f.Base.Clock, _ => { });
+        long id = Launch(f, live, ice, null);
+        using var scope = f.Base.Db.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        var pilot = f.Base.Db.Store.FindPilot(1000001)!;
+        using PilotCallContext context = new(
+            1000001,
+            pilot.Account,
+            [pilot],
+            services.GetRequiredService<FlightSessionFactory>().Create,
+            77,
+            SignedSettings.Empty
+        );
+        context.Select(pilot);
+        context.Flight.Snapshot();
+        var targeting = services.GetRequiredService<TargetingHandler>();
+        var controller = services.GetRequiredService<AutoHarvest>();
+        var handler = services.GetRequiredService<DroneHandler>();
+        controller.Advance(context);
+        Assert.NotEqual(Rock, Assert.Single(context.Flight.VisibleDrones).TargetId);
+        Assert.IsType<PilotCallResult.Success>(targeting.Call(context, "dogmaIM", "AddTarget", [Rock]));
+        f.Base.Clock.Seconds += 60;
+        targeting.Advance(context);
+        Assert.True(targeting.IsLocked(Rock));
+        controller.Advance(context);
+        Assert.Equal(Rock, Assert.Single(context.Flight.VisibleDrones).TargetId);
+        Assert.False(handler.ManuallyOrdered(id));
+        targeting.Call(context, "dogmaIM", "RemoveTarget", [Rock]);
+        controller.Advance(context);
+        Assert.NotEqual(Rock, Assert.Single(context.Flight.VisibleDrones).TargetId);
+    }
+
+    private static long Launch(Fixture f, LiveWorld live, bool ice, DroneOrder? order)
     {
         long stack = f.Bay(ice ? 43699 : 10246, 1);
         f.Space();
@@ -60,7 +103,10 @@ public sealed class MiningDroneLifecycleTests
             transaction.Commit();
         }
         long drone = f.Drones.Launch(f.Pilot, [new(stack, 1)], f.Now).Launches.Single().DroneIds.Single();
-        f.Drones.Order(f.Pilot, [drone], order, Rock, new HashSet<long> { Rock }, f.Now);
+        if (order.HasValue)
+        {
+            f.Drones.Order(f.Pilot, [drone], order.Value, Rock, new HashSet<long> { Rock }, f.Now);
+        }
         return drone;
     }
 

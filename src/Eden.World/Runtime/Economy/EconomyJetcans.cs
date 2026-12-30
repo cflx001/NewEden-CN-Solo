@@ -112,7 +112,7 @@ internal sealed partial class ResidentEconomy
                         json_extract(value,'$.Y'),json_extract(value,'$.Z'),json_extract(value,'$.ExpiresAt'),
                         json_extract(value,'$.Abandoned')
                     FROM json_each({JsonSerializer.Serialize(rows)}) WHERE 1
-                    ON CONFLICT(Id) DO UPDATE SET Abandoned=excluded.Abandoned
+                    ON CONFLICT(Id) DO UPDATE SET Abandoned=excluded.Abandoned,X=excluded.X,Y=excluded.Y,Z=excluded.Z
                     """
                 );
             }

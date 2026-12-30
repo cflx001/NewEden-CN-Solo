@@ -51,6 +51,14 @@ public sealed class HistoryQueryTests
             var entry = Assert.Single(entries);
             Assert.Equal(September.ToFileTimeUtc(), entry.Time);
             Assert.Equal("History audit", entry.Description);
+            if (!corporate)
+            {
+                var numeric = Assert.IsType<PilotCallResult.Success>(
+                    client.CallService("account", "GetTransactions", [1000L, 2026L, 9L, 0L])
+                );
+                Assert.Equal(entry, Assert.Single(Assert.IsType<BlueList<WalletJournalEntry>>(numeric.Reply).Items));
+                Assert.IsType<PilotCallResult.Success>(client.CallService("account", "GetCashBalance", [false, 1000L]));
+            }
         }
         var wallet = world.Services.GetRequiredService<ICorporationWallet>();
         Assert.Equal(1000, wallet.Journal(90000001, false, 1000).Count);

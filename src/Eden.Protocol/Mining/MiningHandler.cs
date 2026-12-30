@@ -62,6 +62,14 @@ internal sealed class MiningHandler(
 
     internal bool IsMiningTarget(long target) => _cycles.Values.Any(cycle => cycle.Target == target);
 
+    internal void StopHarvest(PilotCallContext context, long module)
+    {
+        if (_cycles.TryGetValue(module, out var cycle) && cycle.Automatic)
+        {
+            Stop(context, cycle);
+        }
+    }
+
     internal void ResetManualStops() => _manuallyStopped.Clear();
 
     internal bool WasManuallyStopped(long module) => _manuallyStopped.Contains(module);

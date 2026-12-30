@@ -21,7 +21,8 @@ internal sealed class DeveloperCommandHandler(
     DeveloperFittingCommands fittings,
     DeveloperRepairCommands repairs,
     TimeProvider clock,
-    Eden.Protocol.Exploration.AbyssalPlaytestHandler? abyssalPlaytest = null
+    Eden.Protocol.Exploration.AbyssalPlaytestHandler? abyssalPlaytest = null,
+    Eden.Protocol.Combat.AutoFireHandler? autoFire = null
 ) : ISelectedPilotCallHandler
 {
     private const int MaximumCommandLength = 128;
@@ -73,6 +74,8 @@ internal sealed class DeveloperCommandHandler(
             command[0] = command[0].ToLowerInvariant();
             switch (command[0])
             {
+                case "/autofire":
+                    return autoFire?.Command(context, command) ?? PilotCallResult.Unsupported;
                 case "/gm":
                     if (command is [_, var subcommand] && subcommand.Equals("menu", StringComparison.OrdinalIgnoreCase))
                     {

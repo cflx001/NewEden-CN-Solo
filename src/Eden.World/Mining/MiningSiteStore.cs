@@ -172,7 +172,7 @@ internal sealed partial class MiningSiteStore(WorldDatabase database, Eden.Gamep
         {
             long id = Math.Max(MiningSiteRules.FirstSiteId, (world.Filter<SavedMiningSite>(_ => true).Max(s => (long?)s.Id) ?? 0) + 1);
             int prior = site is not null ? Array.FindIndex(eligible, definition => definition.DungeonId == site.DungeonId) : -1;
-            long next = prior >= 0 ? prior + 1 : id - MiningSiteRules.FirstSiteId + systemId;
+            long next = prior >= 0 ? prior + 1 : systemId;
             var definition = eligible[(int)(next % eligible.Length)];
             double offset =
                 CombatAnomalyRules.PlacementOffset

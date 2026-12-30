@@ -130,6 +130,41 @@ public sealed partial class PilotMissileTests
         Assert.Empty(saved.Set<SavedInsuranceLedger>());
     }
 
+    [Fact]
+    public void HighSecFullSafetyAutoFireSpendsNoMissilesOnALockedPlayer()
+    {
+        using var f = Prepare(.8);
+        using LiveWorld live = new(new(f.Db.Path), f.Clock, _ => { });
+        long launcher = MissileCombatTests.Load(f, Launcher, Charge);
+        Space(f);
+        using var scope = f.Db.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<IPilotSafety>().Set(f.PilotId, ShipSafetyLevel.Full);
+        var pilot = f.Db.Store.FindPilot(1000001)!;
+        var factory = services.GetRequiredService<FlightSessionFactory>();
+        using PilotCallContext source = new(1000001, pilot.Account, [pilot], factory.Create, 1000001, SignedSettings.Empty);
+        source.Select(pilot);
+        source.Flight.Snapshot();
+        var targeting = services.GetRequiredService<TargetingHandler>();
+        var auto = services.GetRequiredService<AutoFireHandler>();
+        var hud = services
+            .GetRequiredService<PilotCallRouter>()
+            .Call(source, "edenAutoFire", "SetEnabled", new object?[] { source.Pilot.PilotId, true }, _ => { });
+        Assert.Equal(true, Assert.IsType<PilotCallResult.Success>(hud).Reply.ToBlue());
+        targeting.Call(source, "dogmaIM", "AddTarget", [VictimShip]);
+        f.Clock.Milliseconds += 10000;
+        targeting.Advance(source);
+        Assert.True(targeting.IsLocked(VictimShip));
+        var ammo = services.GetRequiredService<IPilotAmmunition>();
+        var before = Assert.Single(ammo.Read(f.PilotId, f.ShipId));
+        Assert.Equal(launcher, Assert.Single(services.GetRequiredService<IPilotAutoFire>().Weapons(f.PilotId, f.ShipId)).ModuleId);
+        auto.Advance(source);
+        Assert.Equal(before, Assert.Single(ammo.Read(f.PilotId, f.ShipId)));
+        Assert.Null(services.GetRequiredService<MissileHandler>().ActiveEffect(pilot, launcher));
+        Assert.Empty(Store(f).List(SystemId));
+        Assert.False(services.GetRequiredService<IPilotCrimewatch>().Read(f.PilotId, SystemId).Timers.Weapons.Running(f.Clock.Now));
+    }
+
     private const int Launcher = 499;
     private const int Charge = 212;
     private const int AutomaticCharge = 269;

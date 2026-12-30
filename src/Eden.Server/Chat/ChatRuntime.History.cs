@@ -76,7 +76,7 @@ internal sealed partial class ChatRuntime
             return deliveries;
         }
         // Each operation broadcasts at most one new message, after its presence changes.
-        var message = deliveries.Select(delivery => delivery.Event).OfType<ChatEvent.Message>().FirstOrDefault();
+        var message = deliveries.Where(d => !d.PrivateEcho).Select(delivery => delivery.Event).OfType<ChatEvent.Message>().FirstOrDefault();
         if (message is null)
         {
             return replay.Count == 0 ? deliveries : [.. deliveries, .. replay];

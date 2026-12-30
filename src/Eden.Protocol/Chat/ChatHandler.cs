@@ -15,6 +15,8 @@ internal sealed class ChatHandler(IPilotChat chat, IAlliances? alliances = null,
     private readonly Guid _session = Guid.NewGuid();
     private ChatPilot? _pilot;
 
+    internal IReadOnlyList<string> TakeAutoFireCommands() => chat.TakeAutoFireCommands(_session);
+
     public void Advance(PilotCallContext context)
     {
         var selected = context.ActiveFlight?.Pilot;

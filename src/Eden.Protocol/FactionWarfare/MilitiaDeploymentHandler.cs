@@ -7,41 +7,17 @@ using Eden.Protocol.Serialization;
 namespace Eden.Protocol.FactionWarfare;
 
 [Injectable]
-internal sealed class MilitiaDeploymentHandler(IMilitiaObjectiveDeployment deployments, TimeProvider clock) : ISelectedPilotCallHandler
+internal sealed class MilitiaDeploymentHandler(IMilitiaObjectiveDeployment deployments, TimeProvider clock)
 {
-    public PilotCallResult Call(
-        PilotCallContext context,
-        string service,
-        string method,
-        object?[] args,
-        Dictionary<string, object?>? keywords = null
-    )
+    internal PilotCallResult? TryLaunch(PilotCallContext context, long[] ids, long? owner)
     {
-        if ((service, method) != ("ship", "Drop"))
+        if (!ids.Any(id => deployments.IsDeployment(context.Pilot.PilotId, id)))
         {
-            return PilotCallResult.Unsupported;
+            return null;
         }
-        if (args is [_, long corporation, _] && corporation == context.Pilot.CorpId)
-        {
-            return PilotCallResult.Unsupported;
-        }
-        if (
-            args is not [List<object?> items, long owner, bool _]
-            || items.Count is < 1 or > 3
-            || owner != context.Pilot.PilotId
-            || keywords is { Count: > 0 }
-        )
+        if (ids.Length > MilitiaObjectiveRules.MaximumDeployments || owner is long id && id != context.Pilot.PilotId)
         {
             return new PilotCallResult.Failure("Select militia cargo items to launch for yourself.");
-        }
-        List<long> ids = [];
-        foreach (var item in items)
-        {
-            if (item is not object?[] { Length: 2 } entry || entry is not [long id and > 0, 1L])
-            {
-                return new PilotCallResult.Failure("Launch one unit per selected militia cargo stack.");
-            }
-            ids.Add(id);
         }
         if (!context.Flight.CanTarget)
         {

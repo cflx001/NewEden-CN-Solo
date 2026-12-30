@@ -65,6 +65,7 @@ internal sealed class ClientConnection(PilotLogin login)
                 }
                 else
                 {
+                    SoloDiagnostics.Write("Session rejected", exception);
                     ServerLog.Console.Warning($"Session rejected: {exception.Message}");
                 }
             }

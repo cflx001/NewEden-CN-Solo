@@ -94,6 +94,7 @@ public abstract record ChatEvent
 public sealed record ChatDelivery(Guid Recipient, ChatEvent Event, string? CorrelationId = null)
 {
     public long ArchiveSequence { get; init; }
+    public bool PrivateEcho { get; init; }
 }
 
 public sealed record ChatEndpoint(string Domain, string Address);
@@ -103,6 +104,7 @@ public interface IPilotChat
     ChatEndpoint Endpoint { get; }
     void Update(Guid session, ChatPilot? pilot);
     string IssueToken(Guid session);
+    IReadOnlyList<string> TakeAutoFireCommands(Guid session) => [];
     IReadOnlyList<ChatRoom> SystemChannels(Guid session);
     ChatRoom CreatePrivate(Guid session, long otherPilot);
     ChatRoom EnsureResourceWars(Guid session, long instanceId);

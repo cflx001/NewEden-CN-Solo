@@ -261,7 +261,8 @@ internal sealed partial class WreckStore(WorldDatabase database, IPilotCombatPre
         }
         IReadOnlyList<WreckContact> contacts = live.Reads?.Wrecks(systemId, now, Load) ?? Load();
         var cans = live.Reads?.Jetcans(systemId, now) ?? JetcanStore.ReadContacts(live, database, systemId, now).Contacts;
-        return live.Tractors.Contacts(cans.Count == 0 ? contacts : contacts.Concat(cans).ToArray(), now);
+        var visible = live.Tractors.Contacts(cans.Count == 0 ? contacts : contacts.Concat(cans).ToArray(), now);
+        return live.MobileBeams.Apply(visible, now);
 
         IReadOnlyList<WreckContact> Load() => ListResident(systemId, now);
     }
@@ -383,6 +384,10 @@ internal sealed partial class WreckStore(WorldDatabase database, IPilotCombatPre
         {
             return resident.Economy.Inspect(world =>
             {
+                if (Eden.World.Flight.PilotCapitalTravelStore.Tractor(world, wreckId) is { } unit)
+                {
+                    return Eden.World.Flight.PilotCapitalTravelStore.ReadTractor(world, catalog, pilotId, unit, now);
+                }
                 if (PlanetaryOrbitStore.Skyhook(world, wreckId) is not null)
                 {
                     return PlanetaryInventory(world, catalog, pilotId, wreckId, now);

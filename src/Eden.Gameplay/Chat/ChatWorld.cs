@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Eden.Gameplay.Exploration;
 using Eden.Gameplay.FactionWarfare;
 
@@ -28,6 +29,12 @@ public sealed partial class ChatWorld(
     private sealed record PendingMessage(ChatRoom Room, string Text, string Id, long QueuedAt);
 
     private readonly record struct PendingInvitation(Guid Inviter, Guid Invitee);
+
+    // Chat and the pilot loop run on different threads. Never call gameplay or touch the world under the chat lock.
+    private readonly ConcurrentDictionary<Guid, string[]> _autoFireCommands = new();
+
+    public IReadOnlyList<string> TakeAutoFireCommands(Guid session) =>
+        _autoFireCommands.ContainsKey(session) && _autoFireCommands.TryRemove(session, out var commands) ? commands : [];
 
     public ChatPilot? Pilot(Guid session) => _sessions.GetValueOrDefault(session);
 
@@ -130,6 +137,10 @@ public sealed partial class ChatWorld(
     {
         List<ChatDelivery> events = [];
         List<Guid> localTransfers = [];
+        if (pilot is null || _sessions.GetValueOrDefault(session)?.Id != pilot.Id)
+        {
+            _autoFireCommands.TryRemove(session, out _);
+        }
         if (_sessions.GetValueOrDefault(session) == pilot)
         {
             return events;
@@ -509,6 +520,25 @@ public sealed partial class ChatWorld(
     private IReadOnlyList<ChatDelivery> Broadcast(Guid connection, ChatRoom room, string text, string id)
     {
         var pilot = RequireMember(connection, room);
+        // Build 3662168 gates slash commands on elevated roles. Reserve this local command before speaker reveal or history.
+        const string prefix = "!autofire";
+        string line = text.Trim();
+        if (
+            room.Kind == pilot.LocalKind
+            && line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            && (line.Length == prefix.Length || char.IsWhiteSpace(line[prefix.Length]))
+        )
+        {
+            string action = line[prefix.Length..].Trim().ToLowerInvariant();
+            action = action.Length == 0 ? "status" : action;
+            if (action is not ("on" or "off" or "status" or "next"))
+            {
+                action = "help";
+            }
+            _autoFireCommands.AddOrUpdate(_connections[connection], _ => [action], (_, pending) => [.. pending.TakeLast(7), action]);
+            // XmppChatWindow.Receive uses the sender echo to retire myPendingMessages by ID.
+            return [new ChatDelivery(connection, new ChatEvent.Message(room, pilot, text, id)) { PrivateEcho = true }];
+        }
         List<ChatDelivery> events = [];
         if (ChatRules.Delayed(room))
         {

@@ -3,6 +3,8 @@ using Eden.Data.World.Mining;
 using Eden.Gameplay.Inventory;
 using Eden.Gameplay.Mining;
 using Eden.Infrastructure.Diagnostics;
+using Eden.Protocol.Combat;
+using Eden.Protocol.Drones;
 using Eden.Protocol.Mining;
 using Eden.Protocol.PilotSessions;
 using Eden.Protocol.Targeting;
@@ -17,6 +19,37 @@ namespace Eden.Protocol.Tests.Mining;
 
 public sealed partial class MiningTests
 {
+    [Fact]
+    public void HudHarvestStartsLockedMinerAndRespectsManualStopAndDisabledSwitch()
+    {
+        using Fixture f = new(useTestClock: true);
+        using var scope = f.Db.Services.CreateScope();
+        var (context, targeting, mining, module) = f.Client();
+        AutoHarvest controller = new(
+            f.Db.Services.GetRequiredService<IPilotAutoMining>(),
+            mining,
+            scope.ServiceProvider.GetRequiredService<DroneHandler>(),
+            targeting,
+            CreateController(f, targeting, mining)
+        );
+        controller.Advance(context);
+        Assert.True(mining.IsAutomatic(module));
+        f.Clock.Milliseconds += 11000;
+        mining.Advance(context);
+        Assert.True(f.Remaining() < 10000);
+        Assert.Null(mining.CallWire(context, "dogmaIM", "Deactivate", [module, MiningWireDefinitions.EffectName]));
+        controller.Advance(context);
+        Assert.False(mining.IsActive(module));
+        controller.Stop(context);
+        controller.Advance(context);
+        Assert.True(mining.IsAutomatic(module));
+        controller.Stop(context);
+        Assert.False(mining.IsActive(module));
+        targeting.Call(context, "dogmaIM", "RemoveTarget", [Fixture.Asteroid]);
+        controller.Advance(context);
+        Assert.False(mining.IsActive(module));
+    }
+
     [Fact]
     public void AutoMiningOrePickerListsSpawnableGradesAndTargetsTheSavedType()
     {

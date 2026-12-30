@@ -1,6 +1,7 @@
 using Eden.Gameplay.Docking;
 using Eden.Infrastructure.Diagnostics;
 using Eden.Protocol.Combat;
+using Eden.Protocol.Docking;
 using Eden.Protocol.Flight;
 using Eden.Protocol.Serialization;
 using Eden.Protocol.Targeting;
@@ -47,6 +48,12 @@ internal sealed class PilotSessionOutput(
 
     public async Task AnnounceTransitionAsync(DockedPilot previous, long? previousControl = null)
     {
+        var flightNotices = context.ActiveFlight?.NotificationsBeforeFlight;
+        var docking = flightNotices?.OfType<DockingAccepted>().FirstOrDefault();
+        if (docking is not null)
+        {
+            flightNotices!.Remove(docking);
+        }
         if (previous.ShipId != context.Pilot.ShipId)
         {
             // ScanSvc.OnSessionChanged drops the combat contact list when the active hull changes.
@@ -63,9 +70,18 @@ internal sealed class PilotSessionOutput(
         {
             context.ReleaseLocationReferences();
         }
+        // Build 3662168 sets and clears the travel action in these two handlers.
+        if (docking is not null)
+        {
+            await SendNotificationAsync(docking);
+        }
         await write(
             new PilotSessionChange(accountId, clientId, context.Pilot, previous, context.ControlledStructureId, previousControl).ToBlue()
         );
+        if (docking is not null)
+        {
+            await SendNotificationAsync(new DockingFinished(docking.LocationId));
+        }
         if (
             previous.ShipGroupId == FleetDefinitions.CapsuleGroup
             && previous.ShipId != context.Pilot.ShipId
@@ -104,7 +120,7 @@ internal sealed class PilotSessionOutput(
         await FlushTargetRepliesAsync();
         var lostTargets = context
             .Notifications.OfType<TargetChanged>()
-            .Where(n => n.Change is TargetChange.Lost or TargetChange.OtherLost)
+            .Where(n => n.Change is TargetChange.Lost or TargetChange.OtherLost or TargetChange.ResponseCancelled)
             .ToArray();
         foreach (var notification in lostTargets)
         {

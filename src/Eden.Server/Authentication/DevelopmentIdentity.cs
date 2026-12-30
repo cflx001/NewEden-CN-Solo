@@ -110,9 +110,10 @@ internal sealed class DevelopmentIdentity(TimeProvider clock, LauncherStore acco
 
         string path = Path.Combine(root, "tq", "manifest.dat");
         byte[] original = File.ReadAllBytes(path);
-        byte[] prefix = ClientManifest.ReadOriginalPrefix(original);
+        string? hud = SoloHudBuild.Verify(root);
+        byte[] prefix = hud is null ? ClientManifest.ReadOriginalPrefix(original) : ClientManifest.ReadSoloPrefix(original);
         string chatHash = chatCertificate.TrustClient(root);
-        byte[] local = SignManifest(Convert.ToBase64String(prefix), chatHash);
+        byte[] local = SignManifest(Convert.ToBase64String(prefix), chatHash, hud);
         if (!original.AsSpan().SequenceEqual(local))
         {
             string temporary = path + "." + Guid.NewGuid().ToString("N");

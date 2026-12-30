@@ -5,6 +5,7 @@ using Eden.Gameplay.Flight;
 using Eden.Gameplay.Inventory;
 using Eden.Gameplay.Propulsion;
 using Eden.Protocol.Docking;
+using Eden.Protocol.Flight;
 using Eden.Protocol.PilotSessions;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -41,10 +42,12 @@ public sealed partial class CapitalTravelTests
         using Client marauder = fixture.Select(1000001);
         Assert.Same(PilotCallResult.None, marauder.Call("dogmaIM", "Activate", afterburner, AfterburnerEffect, null, 100L));
         Assert.True(marauder.Pilot.Flight.MaxSpeed > originalSpeed);
-        Assert.IsType<PilotCallResult.Success>(marauder.Context.Flight.Execute(new FlightCommand.Heading(1, 0, 0)));
+        Assert.IsType<PilotCallResult.Success>(marauder.Context.Flight.Execute(new FlightCommand.Heading(-1, 0, 0)));
         fixture.Clock.Seconds += 2;
         await marauder.TickAsync();
         Assert.True(marauder.Context.Flight.Velocity.Length > 0);
+        var direction = marauder.Context.Flight.Velocity.Unit;
+        int before = marauder.Context.Flight.Updates.Count;
         var activated = marauder.Call("dogmaIM", "Activate", bastion, BastionEffect, null, 0L);
         Assert.True(activated is PilotCallResult.Success, activated.ToString());
         var cycle = Assert.IsType<CapitalModeCycle>(fixture.Travel.Mode(shipId));
@@ -54,6 +57,15 @@ public sealed partial class CapitalTravelTests
         Assert.Equal(cycle.EndsAt + TimeSpan.FromSeconds(60).Ticks, crimewatch.Read(pilotId, pilot.SystemId).Timers.Weapons.ExpiresAt);
         Assert.Equal(0, marauder.Pilot.Flight.MaxSpeed);
         Assert.Equal(SpacePosition.Zero, marauder.Context.Flight.Velocity);
+        Assert.Equal(direction, marauder.Context.Flight.Heading);
+        var commands = marauder.Context.Flight.Updates.Skip(before).ToArray();
+        var heading = Assert.Single(commands, u => u.Command is DestinyCommand.GotoDirection);
+        Assert.Equal(new DestinyCommand.GotoDirection(shipId, direction.X, direction.Y, direction.Z), heading.Command);
+        int index = Array.IndexOf(commands, heading);
+        Assert.Equal(new DestinyCommand.SetSpeedFraction(shipId, 0), commands[index + 1].Command);
+        Assert.Equal(new DestinyCommand.Stop(shipId), commands[index + 2].Command);
+        Assert.Equal(new DestinyCommand.SetBallVelocity(shipId, 0, 0, 0), commands[index + 3].Command);
+        Assert.Equal(heading.Stamp, commands[index + 3].Stamp);
         Assert.Equal(originalDuration * .5, TurretDuration(), 6);
         Assert.Equal(originalShieldEm * .7, fitting.ShipAttributes(pilotId)[DogmaAttributeId.ShieldEmResonance], 6);
         Assert.Equal(cargo, fixture.Inventory.List(pilotId, shipId).Where(item => item.FlagId == (int)InventoryFlag.Cargo));

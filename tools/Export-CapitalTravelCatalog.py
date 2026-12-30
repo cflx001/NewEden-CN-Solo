@@ -24,7 +24,8 @@ def export(source, destination):
 
         if read('sde/_sde', '"sde"')['buildNumber'] != 3662168:
             raise ValueError('Expected client build 3662168')
-        pending = {34, 648, 3638, 11963, 12729, 12731, 21094, 21096, 22430, 44996, 85236,
+        mobile = (33475, 33589, 33591, 33700, 33702, 33990, 56701, 81951)
+        pending = {*mobile, 34, 648, 3638, 11963, 12729, 12731, 21094, 21096, 22430, 44996, 85236,
                    28646, 28650, 28652, 28844, 28846, 28848, 28850,
                    32880, 33476, 89648, 52694, 52696, 57319, 57425, 59630, 59631, 81040,
                    16273, 16274, 16275, 17887, 17888, 17889,
@@ -85,7 +86,7 @@ def export(source, destination):
             keep('client/compressibletypes', compressible)
         for buff in (3, 4, 5, 6, 8, 9, *range(39, 55), 55, 56, 57, 58, 59, 61):
             records['client/dbuffcollections', str(buff)] = read('client/dbuffcollections', json.dumps(str(buff)))
-        for deployable in (33476, 35841, 57319, 59630):
+        for deployable in (*mobile, 33476, 35841, 57319, 59630):
             keep('client/spacecomponentsbytype', deployable)
         for system_id in (30000142, 30001385, 30000248, 30000251):
             keep('client/systems', system_id, ('center', 'securityStatus', 'wormholeClassID', 'regionID', 'factionID'))

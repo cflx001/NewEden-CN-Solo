@@ -16,6 +16,7 @@ internal sealed class StructureInventoryHandler(
     IPilotStructures structures,
     IPilotInventory personalInventory,
     IPilotFleet fleet,
+    InventoryHandler inventory,
     InventoryTransfers transfers,
     IPilotStructureFitting fitting,
     FittingOperations fittingOperations,
@@ -28,6 +29,20 @@ internal sealed class StructureInventoryHandler(
 {
     private const string Prefix = "@structure-inventory:";
 
+    private PilotCallResult Bind(PilotCallContext context, long structureId)
+    {
+        long pilotId = context.Pilot.PilotId;
+        if (structures.Read(pilotId, structureId) is not { } target)
+        {
+            return PilotCallResult.Unsupported;
+        }
+        if (target.Profile.TypeId != MetenoxRules.StructureType || metenox?.CanRead(pilotId, structureId) != true)
+        {
+            _ = structures.Inventory(pilotId, structureId);
+        }
+        return context.Reference(Prefix + structureId.ToString(CultureInfo.InvariantCulture), PilotBindingLifetime.Location);
+    }
+
     public PilotCallResult Call(
         PilotCallContext context,
         string service,
@@ -38,6 +53,24 @@ internal sealed class StructureInventoryHandler(
     {
         try
         {
+            // Build 3662168 invCache uses (structureID, None) for both the rewritten hangar and GetInventoryFromId.
+            // The first reference can survive TakeControl, so choose the same authorized inventory before control too.
+            var pilot = context.Pilot;
+            if (
+                service == "invbroker"
+                && method == "GetInventory"
+                && pilot.InStructure
+                && args is [(long)InventoryContainerId.Structure or (long)InventoryContainerId.Hangar, ..]
+            )
+            {
+                long dock = pilot.DockedLocationId;
+                return
+                    context.Flight.LocalObject(dock)?.Skyhook is null
+                    && structures.CanManage(pilot.PilotId, dock)
+                    && structures.CanControl(pilot.PilotId, dock)
+                    ? Bind(context, dock)
+                    : context.Reference("@hangar", PilotBindingLifetime.Location);
+            }
             if (
                 service == "invbroker"
                 && method == "GetInventoryFromId"
@@ -56,23 +89,26 @@ internal sealed class StructureInventoryHandler(
                 {
                     return PilotCallResult.Unsupported;
                 }
-                if (structures.Read(context.Pilot.PilotId, structureId) is not { } target)
-                {
-                    return PilotCallResult.Unsupported;
-                }
-                if (target.Profile.TypeId != MetenoxRules.StructureType || metenox?.CanRead(context.Pilot.PilotId, structureId) != true)
-                {
-                    _ = structures.Inventory(context.Pilot.PilotId, structureId);
-                }
-                return context.Reference(Prefix + structureId.ToString(CultureInfo.InvariantCulture), PilotBindingLifetime.Location);
+                return Bind(context, structureId);
             }
             if (!service.StartsWith(Prefix, StringComparison.Ordinal) || !long.TryParse(service.AsSpan(Prefix.Length), out long id))
             {
                 return PilotCallResult.Unsupported;
             }
-            if (method == "EnterPassword" && context.Pilot.InStructure && context.Pilot.DockedLocationId == id)
+            if (pilot.InStructure && pilot.DockedLocationId == id)
             {
-                return transfers.EnterContainerPassword(context, service, args, keywords);
+                if (method == "EnterPassword")
+                {
+                    return transfers.EnterContainerPassword(context, service, args, keywords);
+                }
+                if (method is "StackAll" or "MultiMerge")
+                {
+                    return inventory.Call(context, "@hangar", method, args, keywords);
+                }
+                if (method is "Add" or "MultiAdd" && keywords?.GetValueOrDefault("flag") is null)
+                {
+                    keywords = new Dictionary<string, object?>(keywords ?? []) { ["flag"] = (long)InventoryFlag.Hangar };
+                }
             }
             // The pinned empty tube menu binds session.shipid, which is the Upwell host while gunning.
             if (method == "ListFighterBay")
@@ -88,6 +124,10 @@ internal sealed class StructureInventoryHandler(
                         .Select(InventoryRow.From)
                         .ToArray()
                 );
+            }
+            if (method == "ListByFlags" && InventoryHandler.RequestedFlags(args, keywords) is { } requested)
+            {
+                return InventoryHandler.ListSelected(requested, flag => Call(context, service, "List", [flag]));
             }
             long? listFlag = method == "List" ? InventoryHandler.ListFlag(args, keywords) : null;
             if (listFlag == CorporationStorageRules.CapsuleerDeliveriesFlag)

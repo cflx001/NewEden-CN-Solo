@@ -76,6 +76,7 @@ internal sealed class LoopbackServer(ConnectionRunner connections, PendingLogins
             catch (Exception exception)
             {
                 // Include scope-disposal failures. One failed session must not stop the accept loop.
+                Eden.Protocol.PilotSessions.SoloDiagnostics.Write("Connection failed", exception);
                 ServerLog.Console.Error($"Connection failed: {exception}");
             }
         }

@@ -9,6 +9,8 @@ internal enum TargetChange
     Lost,
     OtherAdded,
     OtherLost,
+    ResponseStarted,
+    ResponseCancelled,
 }
 
 internal sealed record TargetChanged(TargetChange Change, long TargetId) : PilotNotification("OnTarget")
@@ -21,6 +23,8 @@ internal sealed record TargetChanged(TargetChange Change, long TargetId) : Pilot
                 TargetChange.Lost => "lost",
                 TargetChange.OtherAdded => "otheradd",
                 TargetChange.OtherLost => "otherlost",
+                TargetChange.ResponseStarted => "edenScan",
+                TargetChange.ResponseCancelled => "edenCancelScan",
                 _ => throw new InvalidOperationException("Unknown target change."),
             },
             TargetId,

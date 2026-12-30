@@ -29,6 +29,10 @@ internal sealed record DeveloperQuickGuide(string Message) : PilotNotification("
         // Derive each hint from the same role map as command execution. Never dispatch a command here.
         bool Allowed(string verb) => (context.Roles & (long)DeveloperCommands.Roles[verb]) != 0;
 
+        if (Allowed("/autofire"))
+        {
+            lines.Add("/autofire on 开启自动集火　off 关闭　next 换靶　status 查看");
+        }
         if (Allowed("/heal"))
         {
             if (DeveloperRepairMenu.Available(context))

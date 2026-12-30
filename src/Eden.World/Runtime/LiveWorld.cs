@@ -91,6 +91,7 @@ internal sealed partial class LiveWorld : IDisposable
     internal LiveShipHeat Heat => Current.Heat;
     internal LiveNaniteRepairs Nanites => Current.Nanites;
     internal LiveTractors Tractors => Current.Tractors;
+    internal MobileTractorBeams MobileBeams { get; } = new();
     internal Eden.World.Capsuleers.CapsuleerActivity CapsuleerActivity { get; }
     internal bool MeasureCheckpoints { get; set; }
     internal bool MeasureBotReplay { get; set; }

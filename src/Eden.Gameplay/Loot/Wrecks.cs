@@ -4,6 +4,8 @@ using Eden.Gameplay.Planetary;
 
 namespace Eden.Gameplay.Loot;
 
+public sealed record TractorMotion(long UnitId, int TypeId, SpacePosition Destination, SpacePosition Velocity, long At);
+
 public sealed record WreckContact(
     long Id,
     long SourceId,
@@ -26,7 +28,10 @@ public sealed record WreckContact(
     long? AnchorStartedAt = null,
     long? AnchorCompletesAt = null,
     PlanetaryOrbitalContact? Orbital = null
-);
+)
+{
+    public TractorMotion? Tractor { get; init; }
+}
 
 public sealed record WreckInventory(InventoryItem Container, IReadOnlyList<InventoryItem> Items, double? Capacity = null);
 

@@ -98,6 +98,8 @@ internal sealed partial class ChatRuntime(
         }
     }
 
+    public IReadOnlyList<string> TakeAutoFireCommands(Guid session) => _world.TakeAutoFireCommands(session);
+
     public string IssueToken(Guid session)
     {
         lock (_gate)

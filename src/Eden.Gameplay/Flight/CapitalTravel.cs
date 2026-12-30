@@ -91,6 +91,9 @@ public interface IPilotCapitalTravel
     IReadOnlyDictionary<int, int> BeaconCounts();
     CynoDeployment Deploy(long pilotId, long shipId, IReadOnlyList<long> itemIds, SpacePosition heading, long? ownerId = null);
     IReadOnlyList<StaticSpaceObject> Deployables(int systemId);
+    IReadOnlyList<InventoryChange> StackTractor(long pilotId, long unitId, IReadOnlyList<InventoryStackMerge>? operations);
+    bool IsTractorUnit(long itemId);
+    InventoryChange ScoopTractor(long pilotId, long shipId, long itemId, InventoryFlag hold);
     bool IsMobileDisruptor(long itemId);
     void SetDisruptorAnchoring(long pilotId, long shipId, long itemId, bool anchor);
     InventoryChange ScoopDisruptor(long pilotId, long shipId, long itemId, InventoryFlag hold);

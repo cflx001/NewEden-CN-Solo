@@ -11,6 +11,7 @@ using Eden.Gameplay.Ships;
 using Eden.Gameplay.Structures;
 using Eden.World.Catalog;
 using Eden.World.Combat.Npcs;
+using Eden.World.Exploration;
 using Eden.World.Fittings;
 using Eden.World.Inventory;
 using Eden.World.Runtime;
@@ -108,7 +109,10 @@ internal sealed partial class PilotCapitalTravelStore
                 world
                     .Filter<SavedCynoDeployable>(row => row.ExpiresAt <= now)
                     .AsEnumerable()
-                    .Where(row => row.TypeId != AnalysisBeaconRules.TypeId || world.Set<SavedRogueAnalysis>().Find(row.Id) is null)
+                    .Where(row =>
+                        !MobileTractorRules.Supports(row.TypeId)
+                        && (row.TypeId != AnalysisBeaconRules.TypeId || world.Set<SavedRogueAnalysis>().Find(row.Id) is null)
+                    )
                     .ToArray()
             );
         }
@@ -116,6 +120,10 @@ internal sealed partial class PilotCapitalTravelStore
         {
             if (!IsMobileDeployable(item.TypeId))
             {
+                if (catalog.FittingType(item.TypeId) is { CategoryId: (int)InventoryCategory.Deployable } unsupported)
+                {
+                    throw new InvalidDataException($"Deployment of {unsupported.Name} is not supported. No items were consumed.");
+                }
                 var deployedContainer =
                     CargoContainerDeployment.LaunchFromShip(world, catalog, pilot, item, heading, now)
                     ?? throw new InvalidDataException("Choose a launchable cargo container from your active ship.");
@@ -124,9 +132,11 @@ internal sealed partial class PilotCapitalTravelStore
                 hasCargoContainers = true;
                 continue;
             }
-            if (item.FlagId != (int)InventoryFlag.Cargo)
+            bool tractor = MobileTractorRules.Supports(item.TypeId);
+            bool utility = MobileUtilityRules.Supports(item.TypeId);
+            if (!StructureRules.IsDeploymentHold(item.FlagId))
             {
-                throw new InvalidDataException("Choose a supported mobile deployable from your active ship's cargo.");
+                throw new InvalidDataException("Choose a mobile deployable from your active ship's cargo, fleet or infrastructure hold.");
             }
             bool disruptor = InterdictionRules.MobileDisruptor(item.TypeId);
             var profile = catalog.Definition(s_mobileProfiles, item.TypeId);
@@ -150,6 +160,25 @@ internal sealed partial class PilotCapitalTravelStore
             }
             PilotSkillReader.CheckRequirements(world, catalog, pilotId, item.TypeId);
             var point = origin + direction * profile.LaunchRange;
+            if (tractor)
+            {
+                _ = catalog.Definition(s_tractorProfiles, item.TypeId);
+            }
+            if (
+                (tractor || utility)
+                && (
+                    AbyssalRules.IsSystem(system)
+                    || world
+                        .Filter<SavedStarbaseTower>(tower => tower.SystemId == system)
+                        .AsEnumerable()
+                        .Any(tower => point.DistanceTo(new(tower.X, tower.Y, tower.Z)) < profile.TowerSeparation)
+                    || item.TypeId == MobileUtilityRules.ScanInhibitor
+                        && WormholeTravelStore.NearEntrance(world, catalog, system, point, now, MobileUtilityRules.WormholeClearance)
+                )
+            )
+            {
+                throw new InvalidDataException("Deploy outside Abyssal space and clear of restricted objects.");
+            }
             if (analysis)
             {
                 if (!AnalysisEnabled || space.WormholeClassID is not (8 or 9) || security >= StructureRules.HighSecurityBoundary)
@@ -192,7 +221,12 @@ internal sealed partial class PilotCapitalTravelStore
             }
             if (
                 existing.Any(row =>
-                    (row.TypeId == item.TypeId || profile.FieldType.HasValue && MobileFieldType(row.TypeId).HasValue)
+                    (
+                        row.TypeId == item.TypeId
+                        || tractor && MobileTractorRules.Supports(row.TypeId)
+                        || MobileUtilityRules.JumpDriver(item.TypeId) && MobileUtilityRules.JumpDriver(row.TypeId)
+                        || profile.FieldType.HasValue && MobileFieldType(row.TypeId).HasValue
+                    )
                     && point.DistanceTo(MobilePosition(row)) < profile.GroupSeparation
                 )
                 || geometry.Any(body => MobileObstructed(profile, point, body, observatory))
@@ -215,7 +249,8 @@ internal sealed partial class PilotCapitalTravelStore
                 TypeId = item.TypeId,
                 OnlineAt = disruptor ? 0 : checked(now + profile.Activation),
                 ExpiresAt = checked(now + profile.Lifetime),
-                NextDecloakPingAt = observatory ? checked(now + profile.Activation) : 0,
+                // Existing persisted pulse column is shared with the mutually exclusive tractor component.
+                NextDecloakPingAt = observatory || tractor ? checked(now + profile.Activation) : 0,
                 CorporationOwnerId = corporationOwner,
                 X = point.X,
                 Y = point.Y,
@@ -232,6 +267,8 @@ internal sealed partial class PilotCapitalTravelStore
 
     private static bool IsMobileDeployable(int typeId) =>
         typeId is CapitalTravelRules.MobileInhibitor or MobileObservatoryRules.TypeId or AnalysisBeaconRules.TypeId
+        || MobileTractorRules.Supports(typeId)
+        || MobileUtilityRules.Supports(typeId)
         || MobileFieldType(typeId) is not null
         || InterdictionRules.MobileDisruptor(typeId);
 
@@ -279,7 +316,7 @@ internal sealed partial class PilotCapitalTravelStore
                                 row.DamagedAt
                             )
                             {
-                                NextDecloakPingAt = row.NextDecloakPingAt,
+                                NextDecloakPingAt = row.TypeId == MobileObservatoryRules.TypeId ? row.NextDecloakPingAt : 0,
                                 InterdictionAnchoring = anchoring,
                                 AnalysisBeacon =
                                     row.TypeId == AnalysisBeaconRules.TypeId
@@ -295,6 +332,13 @@ internal sealed partial class PilotCapitalTravelStore
 
     private static IQueryable<SavedCynoDeployable> MobileRows(WorldAction world, int system, long now) =>
         world.Filter<SavedCynoDeployable>(row => row.SystemId == system && row.ExpiresAt > now);
+
+    internal static SpacePosition[] ScanBlockers(WorldAction world, int system, long now) =>
+        MobileRows(world, system, now)
+            .Where(row => row.TypeId == MobileUtilityRules.ScanInhibitor && row.OnlineAt <= now)
+            .AsEnumerable()
+            .Select(MobilePosition)
+            .ToArray();
 
     internal static SavedCynoDeployable? MobileTarget(WorldAction world, long id, long now) =>
         world.Set<SavedCynoDeployable>().Find(id) is { } row && row.ExpiresAt > now ? row : null;
@@ -320,6 +364,10 @@ internal sealed partial class PilotCapitalTravelStore
             }
             else
             {
+                if (MobileTractorRules.Supports(row.TypeId))
+                {
+                    ReleaseTractorCargo(world, row, now, destroyed: true);
+                }
                 world.Remove(row);
             }
         }

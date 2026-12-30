@@ -81,6 +81,11 @@ internal sealed record DockingAccepted(long LocationId) : PilotNotification("OnD
     public override object?[] Arguments => [LocationId];
 }
 
+internal sealed record DockingFinished(long LocationId) : PilotNotification("OnDockingFinished")
+{
+    public override object?[] Arguments => [LocationId];
+}
+
 internal sealed record ShipLabelChanged(long ShipId, string Label) : PilotNotification("OnCfgDataChanged")
 {
     public override object?[] Arguments => ["evelocations", new List<object?> { ShipId, new BlueUnicode(Label), null, 0d, 0d, 0d, null }];
@@ -116,7 +121,8 @@ internal sealed record EveOwnerRow(long Id, string Name, int GenderId) : BlueMod
 
     // Build 3662168 CorporationMembersO.__PrimeEveOwners appends ownerNameID=None
     // before placing these four fields into the five-column owner cache.
-    public override object ToBlue() => new object?[] { Id, Name, CharacterTypeId, GenderId };
+    public override object ToBlue() =>
+        new object?[] { Id, System.Text.Ascii.IsValid(Name) ? Name : new BlueUnicode(Name), CharacterTypeId, GenderId };
 }
 
 internal sealed record StationInfoRow(StationDirectoryEntry Station, long ServiceMask) : BlueModel

@@ -272,8 +272,8 @@ internal sealed partial class PilotMissileStore(
         }
         var npc = targetId is long id ? world.Set<WorldNpc>().Find(id) : null;
         var structure = targetId is long selectedStructure ? StructureCombatTargets.Find(world, catalog, selectedStructure, now) : null;
-        var disruptor =
-            !automatic && targetId is long mobile ? PilotCapitalTravelStore.MobileDisruptorTarget(world, mobile, systemId, now) : null;
+        var mobileTarget =
+            !automatic && targetId is long mobile ? PilotCapitalTravelStore.MobileDamageTarget(world, mobile, systemId, now) : null;
         Pilot? victim = null;
         AggressionDecision? aggression = null;
         MissileTarget target;
@@ -310,10 +310,10 @@ internal sealed partial class PilotMissileStore(
             targetType = catalog.RequireItem(structure.TypeId);
             target = new(structure.Position, SpacePosition.Zero, (float)(targetType.Radius ?? 0));
         }
-        else if (disruptor is not null)
+        else if (mobileTarget is not null)
         {
-            targetType = catalog.RequireItem(disruptor.TypeId);
-            target = new(PilotCapitalTravelStore.MobilePosition(disruptor), SpacePosition.Zero, (float)(targetType.Radius ?? 0));
+            targetType = catalog.RequireItem(mobileTarget.TypeId);
+            target = new(PilotCapitalTravelStore.MobilePosition(mobileTarget), SpacePosition.Zero, (float)(targetType.Radius ?? 0));
         }
         else
         {
@@ -379,7 +379,7 @@ internal sealed partial class PilotMissileStore(
                     TargetId = targetId!.Value,
                     TargetKind =
                         structure is not null ? MissileTargetKind.Structure
-                        : disruptor is not null ? MissileTargetKind.MobileDisruptor
+                        : mobileTarget is not null ? MissileTargetKind.MobileDisruptor
                         : victim is null ? MissileTargetKind.Npc
                         : MissileTargetKind.Pilot,
                     TargetRadius = target.Radius,
@@ -412,9 +412,9 @@ internal sealed partial class PilotMissileStore(
             {
                 StructureCombatTargets.Aggress(world, catalog, pilotId, structure, now, cooldown.ReadyAt);
             }
-            else if (disruptor is not null)
+            else if (mobileTarget is not null)
             {
-                CrimewatchPersistence.PersonalDeployable(world, catalog, pilot, disruptor.PilotId, systemId, now, cooldown.ReadyAt);
+                CrimewatchPersistence.PersonalDeployable(world, catalog, pilot, mobileTarget.PilotId, systemId, now, cooldown.ReadyAt);
             }
             else
             {
@@ -501,10 +501,10 @@ internal sealed partial class PilotMissileStore(
             }
             if (
                 row.TargetKind == MissileTargetKind.MobileDisruptor
-                && PilotCapitalTravelStore.MobileDisruptorTarget(world, row.TargetId, systemId, now) is { } disruptor
+                && PilotCapitalTravelStore.MobileDamageTarget(world, row.TargetId, systemId, now) is { } mobileTarget
             )
             {
-                target = new(PilotCapitalTravelStore.MobilePosition(disruptor), SpacePosition.Zero, row.TargetRadius);
+                target = new(PilotCapitalTravelStore.MobilePosition(mobileTarget), SpacePosition.Zero, row.TargetRadius);
             }
             return MissileMotionHistory.Step(world, row, payload, target, observedAt);
         }
@@ -557,10 +557,10 @@ internal sealed partial class PilotMissileStore(
             if (
                 row.Status == MissileFlightStatus.Impact
                 && row.TargetKind == MissileTargetKind.MobileDisruptor
-                && PilotCapitalTravelStore.MobileDisruptorTarget(world, row.TargetId, systemId, time) is { } disruptor
+                && PilotCapitalTravelStore.MobileDamageTarget(world, row.TargetId, systemId, time) is { } mobileTarget
             )
             {
-                ApplyDisruptorImpact(world, catalog, row, payload, disruptor, time);
+                ApplyDeployableImpact(world, catalog, row, payload, mobileTarget, time);
             }
             if (row.Status == MissileFlightStatus.Impact && row.TargetKind == MissileTargetKind.Pilot)
             {

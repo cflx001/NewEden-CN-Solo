@@ -2,6 +2,7 @@ using System.Text.Json;
 using Eden.Data.Catalog;
 using Eden.Gameplay.Characters;
 using Eden.Gameplay.Corporations;
+using Eden.Protocol.Docking;
 using Eden.Protocol.PilotSessions;
 using Eden.Protocol.Serialization;
 using Eden.Protocol.Tests.Persistence;
@@ -15,6 +16,23 @@ namespace Eden.Protocol.Tests.PilotSessions;
 
 public sealed class UniversalSearchTests
 {
+    [Theory]
+    [InlineData("贝尔卡联邦")]
+    [InlineData("克隆飞行员")]
+    public void PlayerOwnerNamesUseUnicodeForCarbonLabels(string name)
+    {
+        var owner = new OwnerRow(98000004, name, 0, TypeId: CorporationRules.CorporationType);
+        var values = BlueRead.Tuple(owner.ToBlue(), 5);
+        Assert.IsType<BlueUnicode>(values[1]);
+        var decoded = BlueRead.Tuple(BlueMarshal.Decode(BlueMarshal.Encode(values)), 5);
+        Assert.Equal(name, BlueMarshal.Text(decoded[1]));
+
+        var character = BlueRead.Tuple(new EveOwnerRow(90000001, name, 0).ToBlue(), 4);
+        Assert.IsType<BlueUnicode>(character[1]);
+        var ascii = BlueRead.Tuple(new EveOwnerRow(90000001, "Cantabile", 0).ToBlue(), 4);
+        Assert.IsType<string>(ascii[1]);
+    }
+
     [Fact]
     public void NativeLegacyDirectoryLookupsUseCommittedNamesAndPinnedRowShapes()
     {

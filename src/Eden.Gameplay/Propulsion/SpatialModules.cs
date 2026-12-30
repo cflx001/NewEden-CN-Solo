@@ -66,6 +66,11 @@ public sealed record MicroJumpResult(SpacePosition Position, SpacePosition Veloc
     public IReadOnlyList<MicroJumpArrival> Passengers { get; init; } = [];
 }
 
+public interface IMobileJumpUnits
+{
+    SpatialActivation Start(long pilotId, long shipId, long unitId, SpacePosition heading, SpacePosition velocity, long now);
+}
+
 public interface IPilotSpatialModules
 {
     SpatialActivation Activate(long pilotId, long moduleId, DogmaEffect effect, SpacePosition heading, SpacePosition velocity, long now);

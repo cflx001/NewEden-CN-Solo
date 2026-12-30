@@ -175,19 +175,19 @@ internal sealed partial class PilotMissileStore
         };
     }
 
-    private static void ApplyDisruptorImpact(
+    private static void ApplyDeployableImpact(
         WorldAction world,
         CatalogDbContext catalog,
         WorldMissile row,
         MissilePayload payload,
-        SavedCynoDeployable disruptor,
+        SavedCynoDeployable mobileTarget,
         long time
     )
     {
-        var attributes = PilotFittingStore.ReadAttributes(catalog, disruptor.TypeId);
+        var attributes = PilotFittingStore.ReadAttributes(catalog, mobileTarget.TypeId);
         double application = MissileRules.Application(payload.Warhead, attributes.GetValueOrDefault(DogmaAttributeId.SignatureRadius), 0);
         var damage = payload.Warhead.Damage.Scale(application);
-        var hit = PilotCapitalTravelStore.DamageMobile(world, disruptor, ShipHealth.DefenseFrom(attributes), damage, time);
+        var hit = PilotCapitalTravelStore.DamageMobile(world, mobileTarget, ShipHealth.DefenseFrom(attributes), damage, time);
         MissileImpact outcome = new(
             row.Id,
             row.PilotId,

@@ -1,3 +1,4 @@
+using Eden.Data.World.Alliances;
 using Eden.Gameplay.Flight;
 using Eden.Gameplay.Propulsion;
 using Eden.Gameplay.Sovereignty;
@@ -10,6 +11,7 @@ using Eden.Protocol.Serialization;
 using Eden.Protocol.Sovereignty;
 using Eden.Protocol.Targeting;
 using Eden.Protocol.Tests.PilotSessions;
+using Eden.World.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Eden.Protocol.Tests.Sovereignty;
@@ -34,7 +36,31 @@ public sealed class SovereigntyProtocolTests
     }
 
     [Fact]
-    public void NativeDeploymentTargetingAndEntosisPublishEffectsAndRetainPaidRestrictions()
+    public void NativeDeploymentRejectsMissingAllianceWithoutSpendingOrFallingThroughToContainers()
+    {
+        using SovereigntyCaptureFixture fixture = new();
+        long stack = fixture.Grant(EntosisRules.HubTypeId);
+        fixture.Position(new(2_000_070_000, 0, 0));
+        using (var action = fixture.Live.Economy.Begin(TransactionParticipants.None))
+        {
+            action.Remove(action.Set<SavedAllianceMember>().Find(fixture.CorporationId)!);
+            action.Commit();
+        }
+        using CorporationTestClient client = new(fixture.World, 1000001);
+        client.Context.Flight.Snapshot();
+        var error = Assert.IsType<PilotCallResult.Failure>(
+            client.CallService("ship", "Drop", [new List<object?> { new object?[] { stack, 1L } }, null, false])
+        );
+        Assert.Contains("alliance member corporation", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, fixture.Quantity(stack));
+        Assert.Null(fixture.Entosis.Hub(SovereigntyCaptureFixture.SystemId));
+    }
+
+    [Theory]
+    [InlineData("Drop", false)]
+    [InlineData("Drop", true)]
+    [InlineData("LaunchDrones", true)]
+    public void NativeDeploymentTargetingAndEntosisPublishEffectsAndRetainPaidRestrictions(string method, bool drag)
     {
         using SovereigntyCaptureFixture fixture = new();
         long module = fixture.Fit();
@@ -55,9 +81,9 @@ public sealed class SovereigntyProtocolTests
         context.Select(pilot);
         context.Flight.Snapshot();
         var router = scope.ServiceProvider.GetRequiredService<PilotCallRouter>();
-        object?[] launchArgs = [new List<object?> { new object?[] { stack, 1L } }, SovereigntyCaptureFixture.PilotId, false];
+        object?[] launchArgs = [new List<object?> { new object?[] { stack, 1L } }, drag ? SovereigntyCaptureFixture.PilotId : null, false];
         var launch = Assert.IsType<PilotCallResult.Success>(
-            router.Call(context, "ship", "LaunchDrones", BlueMarshal.Decode(BlueMarshal.Encode(launchArgs)), _ => { })
+            router.Call(context, "ship", method, BlueMarshal.Decode(BlueMarshal.Encode(launchArgs)), _ => { })
         );
         var deployed = Assert.IsType<Dictionary<long, object?>>(BlueMarshal.Decode(BlueMarshal.Encode(launch.Reply)));
         long hub = Assert.IsType<long>(Assert.Single(Assert.IsType<List<object?>>(deployed[stack])));

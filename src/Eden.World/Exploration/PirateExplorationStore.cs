@@ -187,27 +187,7 @@ internal sealed partial class PirateExplorationStore(
                     }
                     if (row is null || row.ReplaceAt <= now)
                     {
-                        IEnumerable<ExplorationDefinition> candidates =
-                            kind == ExplorationKind.Ghost ? GhostSiteCatalog.Read(catalog)
-                            : wormhole ? sleepers
-                            : HackingCatalog.Sites;
-                        var eligible = candidates
-                            .Where(s =>
-                                (wormhole || s.FactionId == (int?)faction)
-                                && s.Kind == kind
-                                && (
-                                    (wormhole && kind != ExplorationKind.Ghost) || s.Band == (wormhole ? GhostSiteRules.WormholeBand : band)
-                                )
-                                && s.Containers.All(c =>
-                                    catalog.FittingType(c.TypeId)?.GroupId is int group
-                                    && (
-                                        group
-                                            == (kind == ExplorationKind.Ghost ? GhostSiteRules.ContainerGroup : HackingRules.ContainerGroup)
-                                        || s.WormholeClass > 0 && group == SleeperRules.RelicContainerGroup
-                                    )
-                                )
-                            )
-                            .ToArray();
+                        var eligible = Eligible(catalog, kind, wormhole, sleepers, faction, band);
                         if (eligible.Length == 0)
                         {
                             continue;
@@ -220,7 +200,15 @@ internal sealed partial class PirateExplorationStore(
                             row is not null && wormhole && kind != ExplorationKind.Ghost
                                 ? Array.FindIndex(eligible, candidate => candidate.DungeonId == row.DungeonId)
                                 : -1;
-                        var definition = eligible[(int)((prior >= 0 ? prior + 1 : id + systemId) % eligible.Length)];
+                        var definition = eligible[
+                            (int)(
+                                (
+                                    prior >= 0 ? prior + 1
+                                    : row is null ? systemId + sovereigntySlot
+                                    : id + systemId
+                                ) % eligible.Length
+                            )
+                        ];
                         row = CreateSite(world, catalog, systemId, sovereigntySlot, definition, id, now);
                         if (row is null)
                         {
@@ -390,7 +378,36 @@ internal sealed partial class PirateExplorationStore(
         definition.UnlockAfter is not int prerequisite
         || world.Set<SavedHackingContainer>().Find(ContainerId(site.Id, prerequisite)) is { Hacked: true };
 
-    private static ExplorationDefinition Definition(CatalogDbContext catalog, SavedExplorationSite site) =>
+    internal static ExplorationDefinition[] Eligible(
+        CatalogDbContext catalog,
+        ExplorationKind kind,
+        bool wormhole,
+        IEnumerable<ExplorationDefinition> sleepers,
+        NpcPirateFaction? faction,
+        int band
+    )
+    {
+        IEnumerable<ExplorationDefinition> candidates =
+            kind == ExplorationKind.Ghost ? GhostSiteCatalog.Read(catalog)
+            : wormhole ? sleepers
+            : HackingCatalog.Sites;
+        return candidates
+            .Where(s =>
+                (wormhole || s.FactionId == (int?)faction)
+                && s.Kind == kind
+                && ((wormhole && kind != ExplorationKind.Ghost) || s.Band == (wormhole ? GhostSiteRules.WormholeBand : band))
+                && s.Containers.All(c =>
+                    catalog.FittingType(c.TypeId)?.GroupId is int group
+                    && (
+                        group == (kind == ExplorationKind.Ghost ? GhostSiteRules.ContainerGroup : HackingRules.ContainerGroup)
+                        || s.WormholeClass > 0 && group == SleeperRules.RelicContainerGroup
+                    )
+                )
+            )
+            .ToArray();
+    }
+
+    internal static ExplorationDefinition Definition(CatalogDbContext catalog, SavedExplorationSite site) =>
         site.SovereigntySlot == MilitiaOperationSlot
             ? MilitiaOperationCatalog.Find(catalog, site.DungeonId) ?? throw new InvalidDataException("Unknown Operation Center.")
         : RareExplorationRules.Kind(site.SovereigntySlot) is not null

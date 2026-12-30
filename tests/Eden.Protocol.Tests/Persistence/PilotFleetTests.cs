@@ -263,7 +263,7 @@ public sealed class PilotFleetTests
         var names = Assert.IsType<List<object?>>(locations[1]).Cast<object?[]>().ToArray();
         Assert.Equal(2, names.Length);
         var previous = Assert.Single(names, row => Equals(row[0], pilot.ShipId));
-        Assert.Equal(pilot.ShipName, previous[1]);
+        Assert.Equal(pilot.ShipName, Assert.IsType<BlueUnicode>(previous[1]).Value);
         Assert.Equal(pilot.SystemId, previous[2]);
         Assert.NotEmpty(BlueMarshal.Encode(state));
         Assert.Equal(3, Assert.IsType<List<object?>>(Call("@hangar", "List")).Count);

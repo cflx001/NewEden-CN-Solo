@@ -242,8 +242,11 @@ public sealed class SovereigntyResourceProtocolTests
         );
     }
 
-    [Fact]
-    public void NativeCorporationLaunchAndComponentAuthorizationRejectDuplicateDeploymentWithoutDebiting()
+    [Theory]
+    [InlineData("Drop", false)]
+    [InlineData("Drop", true)]
+    [InlineData("LaunchDrones", false)]
+    public void NativeCorporationLaunchAndComponentAuthorizationRejectDuplicateDeploymentWithoutDebiting(string method, bool drag)
     {
         using SovereigntyCaptureFixture fixture = new();
         var existing = SovereigntyUpgradeTests.Deploy(fixture, workforce: true);
@@ -275,10 +278,17 @@ public sealed class SovereigntyResourceProtocolTests
         context.Select(pilot);
         context.Flight.Snapshot();
         var router = scope.ServiceProvider.GetRequiredService<PilotCallRouter>();
-        object?[] launch = [new List<object?> { new object?[] { stack, 1L } }, (long)fixture.CorporationId, false];
-        Assert.IsType<PilotCallResult.Success>(router.Call(context, "ship", "LaunchDrones", launch, _ => { }));
+        object?[] launch =
+        [
+            new List<object?> { new object?[] { stack, 1L } },
+            method == "LaunchDrones" ? (long)fixture.CorporationId
+            : drag ? SovereigntyCaptureFixture.PilotId
+            : null,
+            false,
+        ];
+        Assert.IsType<PilotCallResult.Success>(router.Call(context, "ship", method, launch, _ => { }));
         Assert.Equal(1, fixture.Quantity(stack));
-        Assert.IsType<PilotCallResult.Failure>(router.Call(context, "ship", "LaunchDrones", launch, _ => { }));
+        Assert.IsType<PilotCallResult.Failure>(router.Call(context, "ship", method, launch, _ => { }));
         Assert.Equal(1, fixture.Quantity(stack));
         var hooks = fixture.World.Services.GetRequiredService<ISovereigntyResources>().Skyhooks(SovereigntyCaptureFixture.PilotId);
         Assert.Equal(2, hooks.Count);

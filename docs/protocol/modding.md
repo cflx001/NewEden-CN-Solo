@@ -339,3 +339,32 @@ component/protocol evidence is retained. See the [cutover guide](../modding.md#l
 Live acceptance: Not performed; agent client testing is disabled.
 
 Final automated evidence and selected test classes are in the [cutover validation](../modding.md#final-cutover-validation).
+
+## Solo HUD Build 3662168
+
+This local branch supports a pinned, isolated HUD client for EdenGM. The Neocom mod loader initializes from
+`GetMenu`. The HUD must be usable without opening that menu. EdenControl runs local development login and
+does not download a mod set through LauncherApi. The Solo HUD package leaves mod configuration unchanged.
+Use the provided `Deploy-SoloHud.ps1` in Check, Rebuild or Rehearse mode before Install. Rollback takes the
+backup directory produced at install. The game and server must be closed during changes. Keep EdenGM open if desired.
+
+Prepare a separate copy using `tools/DevelopmentClient.ps1 -PrepareFrom <stock> -DevelopmentRoot <dev>`.
+Run `python -B tools/Build-SoloHud.py <dev> <output/code.ccp>` then
+`python -B tools/Test-SoloHud.py <dev> <output/code.ccp>`. The worker uses the existing pinned Python 2.7 DLL.
+The development copy requires its build marker and the exact `SoloHudBuild.CodeHash` when the HUD marker is present.
+The signed local manifest uses Eden's existing package field. The next login revalidates the canonical prefix.
+The original archive remains unchanged. Re-test the adapters and publish the matching Control and Server builds
+after any archive change. Do not mix two client packages.
+
+- `shipUI.OnOpenView` creates the normal HUD, then mounts [automatic focus fire](combat.md#automatic-focus-fire).
+- The dock accept notice precedes the session change. The finish notice follows it, as in
+  [upstream change 50](https://github.com/Deep-Space-Simulations/Eden-Server/pull/50).
+  `sessionChangeWindowOpener.OnSessionChanged` schedules a bounded lobby repair once per arrival.
+  The repair yields to secondary views and cancels on departure.
+- `personalWalletPanel.Load`, `ISKPanel.OnTabSelect` and `overviewPanel.OnTabSelect` keep native panels.
+  Personal ISK also has a read-only journal using `account.GetCashBalance(0)` and
+  `GetTransactions(accountingKeyCash, None, None, False)`. The direct view pages 40 raw journal rows at a time.
+  It omits synthetic chart groups and derived splits. Individual formatting errors do not discard other rows.
+
+The Python 2.7 smoke test uses substitute controls and services. In-game placement, focus, animations and
+interaction with saved layouts still need visual acceptance.

@@ -8,6 +8,9 @@ using Eden.Gameplay.Combat;
 using Eden.Gameplay.FactionWarfare;
 using Eden.Gameplay.Flight;
 using Eden.Gameplay.Inventory;
+using Eden.Protocol.Flight;
+using Eden.Protocol.PilotSessions;
+using Eden.Protocol.Serialization;
 using Eden.Server;
 using Eden.World.Catalog;
 using Eden.World.Combat.Npcs;
@@ -27,8 +30,11 @@ public sealed class MilitiaObjectiveTests
     private const int MinmatarDepot = 72851;
     private const long Account = 1000001;
 
-    [Fact]
-    public async Task DeployConsumesOneItemOnlyAfterEligibilityAndExpiresAcrossRestart()
+    [Theory]
+    [InlineData(InventoryFlag.Cargo)]
+    [InlineData(InventoryFlag.FleetHangar)]
+    [InlineData(InventoryFlag.InfrastructureHold)]
+    public async Task DeployConsumesOneItemOnlyAfterEligibilityAndExpiresAcrossRestart(InventoryFlag hold)
     {
         TestClock clock = new();
         using TestWorld fixture = new(clock: clock, liveWorld: true);
@@ -43,15 +49,7 @@ public sealed class MilitiaObjectiveTests
         {
             action.Add(new SavedMilitiaEnlistment { PilotId = pilot.PilotId, DirectFaction = MilitiaFaction.Amarr });
             using CatalogDbContext catalog = new(database.CatalogPath);
-            var item = InventoryPersistence.MergeOutput(
-                action,
-                catalog,
-                pilot.PilotId,
-                pilot.ShipId,
-                (int)InventoryFlag.Cargo,
-                AmarrPropaganda,
-                2
-            );
+            var item = InventoryPersistence.MergeOutput(action, catalog, pilot.PilotId, pilot.ShipId, (int)hold, AmarrPropaganda, 2);
             action.SaveChanges();
             itemId = item.Item.Id;
             action.Commit();
@@ -71,14 +69,31 @@ public sealed class MilitiaObjectiveTests
             action.Commit();
         }
 
-        var drop = Assert.Single(deployments.Deploy(pilot.PilotId, pilot.ShipId, [itemId], clock.Now));
-        Assert.Equal(itemId, drop.ItemId);
-        Assert.Equal(1, drop.Change.Item.Quantity);
+        long deployed;
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var current = fixture.Store.FindPilot(Account)!;
+            using PilotCallContext context = new(
+                Account,
+                current.Account,
+                [current],
+                scope.ServiceProvider.GetRequiredService<FlightSessionFactory>().Create,
+                42,
+                SignedSettings.Empty
+            );
+            context.Select(current);
+            context.Flight.Snapshot();
+            var router = scope.ServiceProvider.GetRequiredService<PilotCallRouter>();
+            object?[] args = [new List<object?> { new object?[] { itemId, 1L } }, null, false];
+            var result = Assert.IsType<PilotCallResult.Success>(router.Call(context, "ship", "Drop", args, _ => { }));
+            var reply = Assert.IsType<Dictionary<long, object?>>(BlueMarshal.Decode(BlueMarshal.Encode(result.Reply)));
+            deployed = Assert.IsType<long>(Assert.Single(Assert.IsType<List<object?>>(reply[itemId])));
+        }
         Assert.Throws<InvalidDataException>(() => deployments.Deploy(pilot.PilotId, pilot.ShipId, [itemId], clock.Now));
         Assert.Equal(1, live.Economy.Inspect(world => world.Set<OwnedItem>().Find(itemId)!.Quantity));
         Assert.Equal(
             clock.Now + MilitiaObjectiveRules.DeploymentActivation.Ticks,
-            live.Economy.Inspect(world => world.Set<SavedMilitiaObjective>().Find(drop.ObjectId)!.ReadyAt)
+            live.Economy.Inspect(world => world.Set<SavedMilitiaObjective>().Find(deployed)!.ReadyAt)
         );
         await live.FlushAsync();
         fixture.Services.Dispose();
@@ -88,8 +103,8 @@ public sealed class MilitiaObjectiveTests
         Assert.Equal(1, live.Economy.Inspect(world => world.Set<OwnedItem>().Find(itemId)!.Quantity));
         var objectives = reopened.GetRequiredService<MilitiaObjectiveStore>();
         objectives.Advance(Frontline, [], clock.Now + MilitiaObjectiveRules.DeploymentExpiry.Ticks);
-        Assert.Null(live.Economy.Inspect(world => world.Set<SavedMilitiaObjective>().Find(drop.ObjectId)));
-        Assert.NotNull(live.Economy.Inspect(world => world.Set<WorldNpc>().Find(drop.ObjectId)!.RetiredAt));
+        Assert.Null(live.Economy.Inspect(world => world.Set<SavedMilitiaObjective>().Find(deployed)));
+        Assert.NotNull(live.Economy.Inspect(world => world.Set<WorldNpc>().Find(deployed)!.RetiredAt));
     }
 
     [Fact]

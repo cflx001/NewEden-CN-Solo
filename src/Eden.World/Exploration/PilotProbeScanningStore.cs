@@ -614,6 +614,10 @@ internal sealed partial class PilotProbeScanningStore(
     {
         var pilot = Pilot(world, catalog, pilotId, now);
         int system = SystemId(pilot, catalog);
+        if (ScanBlocked(world, pilot, system, now))
+        {
+            throw new InvalidDataException("Move outside the mobile scan inhibitor field to scan.");
+        }
         Idle(world, pilot, system, now);
         var probes = Owned(world, pilotId, system, placements.Select(p => p.Id).ToArray(), now);
         if (probes.Any(probe => probe.Inactive))
@@ -723,6 +727,7 @@ internal sealed partial class PilotProbeScanningStore(
             pilot.ActiveShipId != authoritative.ShipId
             || pilot.ActiveShip.Position is null
             || SystemId(pilot, catalog) != authoritative.SystemId
+            || ScanBlocked(world, pilot, authoritative.SystemId, now)
         )
         {
             return ProbeScanCompletion.Empty;
@@ -778,6 +783,17 @@ internal sealed partial class PilotProbeScanningStore(
         return true;
     }
 
+    private static bool ScanBlocked(WorldAction world, Pilot pilot, int system, long now)
+    {
+        var fields = Flight.PilotCapitalTravelStore.ScanBlockers(world, system, now);
+        return fields.Length > 0
+            && pilot.ActiveShip.Position is { } p
+            && MobileUtilityRules.Blocked(
+                fields,
+                LiveWorld.Find(world.WorldPath)?.Combat?.InformationPosition(pilot.ActiveShipId) ?? new SpacePosition(p.X, p.Y, p.Z)
+            );
+    }
+
     private static IReadOnlyList<CombatProbeScanResult> ScanContacts(WorldAction world, CatalogDbContext catalog, ProbeScan scan, long now)
     {
         if (scan.CombatPlacements is not { Count: > 0 } placements)
@@ -786,8 +802,10 @@ internal sealed partial class PilotProbeScanningStore(
         }
         var probes = scan.Probes.ToDictionary(probe => probe.Id);
         var formation = new ProbeScanFormation(placements.Select(placement => (probes[placement.Id], placement)).ToArray());
+        var fields = Flight.PilotCapitalTravelStore.ScanBlockers(world, scan.SystemId, now);
         return CombatProbeContacts
             .Read(world, catalog, scan.SystemId, scan.ShipId, now, formation.Covers)
+            .Where(contact => contact.TypeId == MobileUtilityRules.ScanInhibitor || !MobileUtilityRules.Blocked(fields, contact.Position))
             .OrderBy(contact => contact.ItemId)
             .Select(formation.Scan)
             .OfType<CombatProbeScanResult>()

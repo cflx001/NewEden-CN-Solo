@@ -847,7 +847,8 @@ public sealed class FlightSessionTests
         var items = Assert.IsType<List<object?>>(fields["slims"]);
         Assert.Equal(db.Objects.Count + 1, items.Count);
         var ibis = Assert.IsType<BlueInstance>(items[^1]);
-        Assert.Equal(pilot.ShipName, Assert.IsType<Dictionary<string, object?>>(ibis.State)["name"]);
+        var shipName = Assert.IsType<Dictionary<string, object?>>(ibis.State)["name"];
+        Assert.Equal(pilot.ShipName, Assert.IsType<BlueUnicode>(shipName).Value);
 
         using BinaryReader reader = new(new MemoryStream(Assert.IsType<byte[]>(fields["state"])));
         Assert.Equal(0, reader.ReadByte());

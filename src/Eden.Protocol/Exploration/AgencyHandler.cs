@@ -32,6 +32,9 @@ internal sealed class AgencyHandler(
                 (
                     "dungeonInstanceCacheMgr",
                     "GetSignatureInstances"
+                        or "GetSoloCombat"
+                        or "GetSoloOre"
+                        or "GetSoloSignatures"
                         or "GetIceBeltInstances"
                         or "GetIceBeltsCount"
                         or "GetOreAnomalyInstances"
@@ -68,6 +71,9 @@ internal sealed class AgencyHandler(
             "GetPirateInsurgencyInstances" => ActivityDirectory(AgencyActivityKind.PirateInsurgency),
             "GetPirateInsurgencyIceHeistInstances" => ActivityDirectory(AgencyActivityKind.PirateIceHeist),
             "GetTriglavianSiteInstances" => ActivityDirectory(AgencyActivityKind.Triglavian),
+            "GetSoloCombat" => Browse(AgencyPage.Combat, now),
+            "GetSoloOre" => Browse(AgencyPage.Ore, now),
+            "GetSoloSignatures" => Browse(AgencyPage.Signatures, now),
             "GetSignatureInstances" => new AgencyCounts(directory.Signatures(now)),
             "GetIceBeltInstances" => new AnomalyDirectory(directory.Ice(now).Known),
             "GetIceBeltsCount" => new AgencyCounts(directory.Ice(now).Available),
@@ -83,7 +89,52 @@ internal sealed class AgencyHandler(
         };
     }
 
+    private PilotCallResult Browse(AgencyPage page, long now)
+    {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            var sites = directory.Browse(page, now);
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            SoloDiagnostics.Write($"Agency {page} rows={sites.Count} elapsedMs={elapsed.TotalMilliseconds:F1}");
+            return new AgencyListings(sites);
+        }
+        catch (Exception error)
+            when (error is InvalidOperationException or InvalidDataException or KeyNotFoundException or OverflowException)
+        {
+            // This read-only page can fail independently of the pilot's connection.
+            SoloDiagnostics.Write($"Agency {page} failed", error);
+            return new PilotCallResult.Failure("星际代理处暂时无法读取该目录。请稍后重新打开。");
+        }
+    }
+
     private AgencyActivityDirectory ActivityDirectory(AgencyActivityKind kind) => new(activities?.Directory(kind) ?? []);
+}
+
+// Small tuples keep the full directory within a single RPC. No private scanner coordinates are exposed.
+internal sealed record AgencyListings(IReadOnlyList<AgencyListing> Sites) : BlueModel
+{
+    public override object ToBlue() =>
+        Sites
+            .GroupBy(s => s.SystemId)
+            .ToDictionary(
+                g => (long)g.Key,
+                g =>
+                    (object?)
+                        g.Select(s =>
+                                (object?)
+                                    new object?[]
+                                    {
+                                        s.Slot,
+                                        s.WormholeTypeId ?? s.DungeonId,
+                                        s.NameId,
+                                        s.Difficulty,
+                                        s.FactionId,
+                                        s.Strength,
+                                    }
+                            )
+                            .ToList()
+            );
 }
 
 internal sealed record AgencyCounts(IReadOnlyList<AgencySystemCount> Systems) : BlueModel

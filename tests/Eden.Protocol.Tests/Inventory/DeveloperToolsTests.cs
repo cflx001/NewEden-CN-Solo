@@ -32,27 +32,27 @@ public sealed class DeveloperToolsTests
     [Theory]
     [InlineData(
         PilotRole.Developer,
-        "Available commands: ['copyship', 'create', 'createitem', 'extraction', 'fit', 'getpos', 'getshipsetup', 'giveskill', "
+        "Available commands: ['autofire', 'copyship', 'create', 'createitem', 'extraction', 'fit', 'getpos', 'getshipsetup', 'giveskill', "
             + "'givestarterskills', 'gm', 'heal', 'load', 'online', 'removeskill', 'repairmodules', 'reportdesync', 'skillscopy', "
             + "'skyhook', 'stop', 'structure', 'tr', 'unload', 'warptopoint']"
     )]
     [InlineData(
         PilotRole.WorldMod,
-        "Available commands: ['copyship', 'create', 'createitem', 'extraction', 'fit', 'getpos', 'getshipsetup', "
+        "Available commands: ['autofire', 'copyship', 'create', 'createitem', 'extraction', 'fit', 'getpos', 'getshipsetup', "
             + "'gm', 'heal', 'online', 'repairmodules', 'reportdesync', 'skyhook', 'stop', 'tr', 'unload', 'warptopoint']"
     )]
     [InlineData(
         PilotRole.GameMasterHigh,
-        "Available commands: ['fit', 'getshipsetup', 'giveskill', 'givestarterskills', 'gm', 'load', 'online', "
+        "Available commands: ['autofire', 'fit', 'getshipsetup', 'giveskill', 'givestarterskills', 'gm', 'load', 'online', "
             + "'removeskill', 'skillscopy', 'structure', 'unload']"
     )]
     [InlineData(
         PilotRole.GameMasterLow,
-        "Available commands: ['extraction', 'fit', 'getpos', 'getshipsetup', 'gm', 'heal', 'load', 'online', "
+        "Available commands: ['autofire', 'extraction', 'fit', 'getpos', 'getshipsetup', 'gm', 'heal', 'load', 'online', "
             + "'repairmodules', 'reportdesync', 'skyhook', 'stop', 'tr', 'unload', 'warptopoint']"
     )]
     [InlineData(PilotRole.QualityAssurance, "Available commands: []")]
-    [InlineData(PilotRole.Player, "Available commands: []")]
+    [InlineData(PilotRole.Player, "Available commands: ['autofire']")]
     public void SlashDiscoveryReturnsNativeRoleFilteredCommandList(PilotRole roles, string reason)
     {
         using Fixture f = new(roles);
@@ -78,6 +78,7 @@ public sealed class DeveloperToolsTests
         var items = f.Inventory.List(Pilot, pilot.DockedLocationId).Select(item => item.Id).Order().ToArray();
         string message = ReadGuide(f, "/GM");
         Assert.Contains($"星系 {pilot.SystemId} · 停靠 {pilot.DockedLocationId}", message, StringComparison.Ordinal);
+        Assert.Contains("/autofire on", message, StringComparison.Ordinal);
         Assert.Contains("/fit me", message, StringComparison.Ordinal);
         Assert.Contains("/online me", message, StringComparison.Ordinal);
         Assert.DoesNotContain("/getpos", message, StringComparison.Ordinal);

@@ -2349,12 +2349,27 @@ failure, not successful native rendering after this change.
 
 **Optional maintainer checks:** Update/restart, reconnect to the docked character, then open its inventory and take control.
 
+## Shared docked structure inventory binding
+
+Build 3662168 caches the rewritten hangar and `GetInventoryFromId(structureID)` under the same
+`(structureID, None)` key. On taking control, `invCache.ProcessSessionChange` evicts the previous ship.
+The existing structure reference can therefore receive a fitting `Add` or `MultiAdd` without a second bind.
+See `invCache.pyj` lines 162–193 and 553–623 and `clientDogmaLocation.pyj` lines 814–817 in the archive identified below.
+
+For managers with control access docked at that structure, both hangar IDs (10004 and 10014) use the
+authorized structure inventory even before taking control. The world checks access again on structure operations.
+Ordinary visitors and pilots with only gunner access retain the personal hangar entry point. Personal stack
+operations use the existing hangar handlers. An omitted transfer flag defaults to the hangar for the local binding.
+
+`StructureHangarBindingTests` uses the first reference across control changes, in both lookup orders. It covers
+individual and automatic equipment fitting, service fuel and online state, personal stacks, role loss and NPC station fitting.
+
 ## Structure hangar container and controlled undocking — November 16, 2026
 
 The next two screenshots showed `invbroker.MachoBindObject (GetInventory)` during hangar loading and taking control.
 Native `invCache.GetInventory` rewrites `containerHangar` (10004) to `containerStructure` (10014) whenever `structureid`
-is present. Eden handled only 10004. Both named container IDs now resolve to the pilot's existing personal hangar while
-docked at a structure. Its `GetSelfInvItem` supplies structure type/owner metadata, and `List(flagHangar)` includes the
+is present. Eden originally handled only 10004. Both named container IDs support personal hangar access while
+docked at a structure. The binding's `GetSelfInvItem` supplies structure type/owner metadata, and `List(flagHangar)` includes the
 real docked ship needed by `hangarView.GetShipItemFromHangar`.
 
 The user's undock report had two related causes. `character-selection-26632.log` showed `AbortUndock` failing in
@@ -2419,7 +2434,7 @@ The C# changes are independent implementations; EVE.js source was not copied.
 | Docked outside view / `beyonce.MachoBindObject` and `UpdateStateRequest` | A docked pilot can bind the system park and receive a rigid scene with the structure as camera ego, without publishing the docked ship as a combat contact. Empty native binds also send this snapshot. |
 | `structureDocking.Undock(structureID, shipID)` | Validates the current structure and real ship, accepts `None` only while controlling, releases control and explicitly sends the real ship's space snapshot. Upwell docking retains the system session field, so this cannot rely on an NPC-station system-entry callback. |
 | Exit locator and orientation | Uses the structure type's pinned directional locators, hull size and saved yaw; slims carry the same yaw in native degrees. Launches still extend past the enclosing collision sphere; authored hull collision shapes remain a separate gap. |
-| Structure `GetInventoryFromId` / `List` | Authorized managers get their personal items and docked ships alongside corporation service bays; guests retain personal hangar access. Container `10014` remains a personal-hangar alias. |
+| Structure `GetInventoryFromId` / `List` | Authorized managers get personal items and docked ships alongside corporation service bays through the [shared binding](#shared-docked-structure-inventory-binding). Guests retain personal hangar access. |
 | Hangar `Add` / `MultiAdd`, including `qty=None` | Transfers personal cargo into the hangar through the existing inventory operation. Core/fuel/service-bay transfers retain their authoritative structure operations. |
 | `MultiAdd(..., flag=flagAutoFit)` | Atomically fits a batch into free service slots, checking type restrictions, occupied slots, duplicate IDs and module limits. A failed batch leaves inventory unchanged. |
 | Native unfit `Add(moduleID, structureID, flag=flagHangar)` | Removes an offline removable service into the pilot's personal hangar; an online service is rejected. |

@@ -48,6 +48,7 @@ scope tested at the time. Add new findings to the owning topic page and link the
 | [Abyssal Deadspace](protocol/abyssal.md) | Filaments, pocket timers, room encounters, ship loss, recovery and [directional scanning](protocol/abyssal.md#directional-scanning-in-abyssal-deadspace). |
 | [Mining, industry and markets](protocol/industry.md) | Resource gathering, manufacturing, science, reactions and market supply. |
 | [Planetary industry](protocol/planetary.md) | Colonies, extraction, factories and orbital cargo. |
+| [Deploying items from a ship](protocol/mobile-deployables.md) | Ship launch routing, mobile tractors and utilities. |
 | [Player Upwell structures](protocol/structures.md) | Anchoring, docking, services, moon extraction, combat and asset safety. |
 | [Faction Warfare](protocol/faction-warfare.md) | Enlistment, complexes, conquest, Advantage, battlefields and militia missions. |
 | [Sovereignty](protocol/sovereignty.md) | Infrastructure Hubs, Entosis, activity, resources and upgrades. |
@@ -519,6 +520,12 @@ scope tested at the time. Add new findings to the owning topic page and link the
 
 ### Combat and NPC populations
 
+- [Module and lock feedback](protocol/combat.md#module-and-lock-feedback)
+
+- [Solo response and resource targets](protocol/combat.md#solo-response-and-resource-targets)
+
+- [Automatic focus fire](protocol/combat.md#automatic-focus-fire)
+- [Mobile tractor movement and stack operations](protocol/mobile-deployables.md#tractor-units)
 - [Target scan cancellation after completion](protocol/combat.md#target-scan-cancellation-after-completion)
 - [Cluster Visualizer spawn pool evidence](protocol/combat.md#cluster-visualizer-spawn-pool-evidence)
 - [Resident mining fleet clusters](protocol/combat.md#resident-mining-fleet-clusters)
@@ -941,6 +948,9 @@ scope tested at the time. Add new findings to the owning topic page and link the
 
 ### Inventory and ship ownership
 
+- [Player names and recovered deployables](protocol/inventory.md#player-names-and-recovered-deployables)
+- [Solo undock and personal wallet](protocol/inventory.md#solo-undock-and-personal-wallet)
+
 - [Ship hold filters from native inventory](protocol/inventory.md#ship-hold-filters-from-native-inventory)
 
 - [Capacity and Stack All in direct trades](protocol/inventory.md#capacity-and-stack-all-in-direct-trades)
@@ -1101,6 +1111,8 @@ scope tested at the time. Add new findings to the owning topic page and link the
 - [Mining skill points](protocol/industry.md#mining-skill-point-rewards-november-11-2026)
 
 ### Modding
+
+- [Solo HUD, dock and personal wallet adapters](protocol/modding.md#solo-hud-build-3662168)
 
 - [System security packages](protocol/modding.md#system-security-packages)
 
@@ -1320,6 +1332,7 @@ scope tested at the time. Add new findings to the owning topic page and link the
 - [Upwell combat, asset safety and tethering](protocol/structures.md#upwell-completion-program--november-16-2026)
 - [Station and structure hull geometry](protocol/structures.md#station-and-structure-hull-geometry--november-16-2026)
 - [Athanor setup flow audit](protocol/structures.md#athanor-setup-flow-audit--november-16-2026)
+- [Shared docked structure inventory binding](protocol/structures.md#shared-docked-structure-inventory-binding)
 - [Structure hangars and controlled undocking](protocol/structures.md#structure-hangar-container-and-controlled-undocking--november-16-2026)
 - [Structure moniker and docked-system correction](protocol/structures.md#structure-moniker-and-docked-system-correction--november-16-2026)
 - [Docked structure control and quantum cores](protocol/structures.md#docked-structure-control-and-quantum-core-setup--november-16-2026)
@@ -1534,6 +1547,9 @@ scope tested at the time. Add new findings to the owning topic page and link the
 - <a id="milestone-4-stock-client-observations"></a>[Milestone 4 stock-client observations](protocol/hulls.md#milestone-4-stock-client-observations)
 
 ### The Agency
+
+- [Solo catalog preparation](protocol/agency.md#solo-catalog-preparation)
+- [Solo global site details](protocol/agency.md#solo-global-site-details)
 
 - [Project Discovery local geometry training](protocol/project-discovery.md)
 - [Encounter Surveillance System main bank](protocol/agency.md#encounter-surveillance-system-main-bank)

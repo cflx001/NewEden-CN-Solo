@@ -954,8 +954,9 @@ newlines, added local documentation links and Git whitespace checks passed. The 
 
 ## Neutral hub deployment and Entosis capture — November 16, 2026
 
-Schema **180** adds resident hub capture state and paid Entosis cycles. The native Deploy action for sovereignty hub
-type **32458** uses `ship.LaunchDrones([(itemID, 1)], characterID, False)`, through the existing launch RPC owner.
+Schema **180** adds resident hub capture state and paid Entosis cycles. For type **32458**, build 3662168 calls
+[`ship.Drop([(itemID, 1)], owner, False)`](mobile-deployables.md). The menu supplies `None` and dragging uses the
+character ID. The older `ship.LaunchDrones` integration remains available for compatibility.
 It accepts one packaged hub from the active ship's cargo, fleet hangar or infrastructure hold. A player corporation
 in an active alliance and effective Station Manager/Director/CEO authority are required. The transaction rejects
 empire, NPC and special space, prohibited anchoring, occupied systems and conflicting geometry before consuming a hull.

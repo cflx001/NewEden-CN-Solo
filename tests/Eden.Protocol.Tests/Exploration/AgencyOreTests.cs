@@ -91,6 +91,7 @@ public sealed class AgencyOreTests
         Assert.Empty(fixture.Live.Economy.Inspect(tx => tx.Set<SavedMiningSite>().ToArray()));
 
         var site = Assert.Single(sites.Anomalies(system, now), row => row.Mining == MiningFamily.Ore);
+        Assert.IsType<PilotCallResult.Success>(router.Call(context, service, "GetSoloOre", Array.Empty<object?>(), _ => { }));
         using (fixture.Live.UseSystem(route[^1]))
         {
             var published = Assert.IsType<Dictionary<long, object?>>(Reply(instances));

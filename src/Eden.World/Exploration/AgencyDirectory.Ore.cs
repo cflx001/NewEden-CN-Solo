@@ -22,14 +22,17 @@ internal sealed partial class AgencyDirectory
     private static readonly CatalogDefinition<FrozenSet<(int SystemId, int Slot)>> s_ordinaryOreSlots = new(
         "agency-ordinary-ore-slots",
         (catalog, _) =>
-            catalog
+        {
+            Dictionary<int, bool> validation = [];
+            return catalog
                 .FirstCelestialPositions()
                 .Keys.SelectMany(system =>
                     MiningSiteCatalog
-                        .Eligible(catalog, system, 0, MiningFamily.Ore)
+                        .Eligible(catalog, system, 0, MiningFamily.Ore, validation)
                         .Select(profile => (system, MiningSiteCatalog.SlotDungeon(profile.DungeonId)))
                 )
-                .ToFrozenSet()
+                .ToFrozenSet();
+        }
     );
 
     public AgencyOreDirectory Ore(long now)

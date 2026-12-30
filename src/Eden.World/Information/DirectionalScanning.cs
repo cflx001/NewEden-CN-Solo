@@ -67,8 +67,29 @@ internal sealed partial class PilotInformationStore
             : reads
                 .DirectionalContacts(system, () => LoadDirectional(system))
                 .Concat(reads.DirectionalProbes(system, () => LoadDirectionalProbes(system)));
+        SpacePosition[] fields = [];
         if (live is not null)
         {
+            if (live.Economy.MayHaveCynos(now))
+            {
+                using CatalogDbContext source = new(database.CatalogPath);
+                fields = live.Economy.Inspect(world => Flight.PilotCapitalTravelStore.ScanBlockers(world, system, now));
+                var deployed = live.Economy.Inspect(world =>
+                    world
+                        .Filter<Eden.Data.World.Flight.SavedCynoDeployable>(item => item.SystemId == system && item.ExpiresAt > now)
+                        .AsEnumerable()
+                        .Where(item => MobileTractorRules.Supports(item.TypeId) || MobileUtilityRules.Supports(item.TypeId))
+                        .Select(item =>
+                        {
+                            var type = source.RequireItem(item.TypeId);
+                            return new DirectionalEntry(
+                                new(item.Id, type.Id, type.GroupId, type.Name, Flight.PilotCapitalTravelStore.MobilePosition(item))
+                            );
+                        })
+                        .ToArray()
+                );
+                contacts = contacts.Concat(deployed);
+            }
             var cans = reads?.Jetcans(system, now) ?? Eden.World.Loot.JetcanStore.ReadContacts(live, database, system, now).Contacts;
             contacts = contacts.Concat(
                 cans.Select(can => new DirectionalEntry(new(can.Id, can.TypeId, can.GroupId, can.Name, can.Position)))
@@ -86,7 +107,12 @@ internal sealed partial class PilotInformationStore
         }
         live?.Tractors.Advance(now);
         var origin = live?.Combat?.InformationPosition(observer.ShipId) ?? observer.Position;
+        if (MobileUtilityRules.Blocked(fields, origin))
+        {
+            return [];
+        }
         return ScanVisible(contacts, live, observer.ShipId, now)
+            .Where(contact => contact.TypeId == MobileUtilityRules.ScanInhibitor || !MobileUtilityRules.Blocked(fields, contact.Position))
             .Where(contact => InformationRules.InCone(origin, contact.Position, direction, angle, range, observer.SystemMaximum))
             .OrderBy(contact => contact.Id)
             .ToArray();
@@ -102,7 +128,13 @@ internal sealed partial class PilotInformationStore
     {
         var live = LiveWorld.Find(database.Path);
         var maximum = catalog.Definitions.Definition(s_directionalRange, pilot.ShipTypeId) * RangeMultiplier(world, pilot.SystemId);
+        var fields = Flight.PilotCapitalTravelStore.ScanBlockers(world, pilot.SystemId, now);
+        if (MobileUtilityRules.Blocked(fields, pilot.Position!))
+        {
+            return [];
+        }
         return ScanVisible(DirectionalShipEntries(world, catalog, pilot.SystemId), live, pilot.ShipId, now)
+            .Where(contact => !MobileUtilityRules.Blocked(fields, contact.Position))
             .Where(contact => contact.Position.DistanceTo(pilot.Position!) <= maximum);
     }
 

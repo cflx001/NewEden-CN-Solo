@@ -1741,3 +1741,32 @@ the keyword in `server/src/services/inventory/invBrokerService.js`, `Handle_List
 multiple populated flags, an empty requested hold, and the positional and `None` forms. The existing
 `CapitalTravelTests.SharedFleetHangarRevalidatesAccessAndTransfersOwnershipAcrossCheckpoint` also checks the keyword
 against both a populated and an absent shared hold.
+
+## Solo undock and personal wallet
+
+A late location-scoped `invbroker.GetInventory` for 10004 or 10014 in space gets an empty read-only reference.
+Ship queries use `GetInventoryFromId(shipID)`. A retained active cargo window refreshes the flag-5 cache on
+the first list of each character, ship or location identity. Both positional and named multi-flag calls go
+through authorized inventory handlers. Structure fitting and moves retain their existing permission checks.
+
+The personal wallet opens native journal tab 1 and constructs each page independently. Personal calls accept
+a false Boolean or integer zero. Journal filters retain the native (1000, year, month, False) form and the
+two nulls for the rolling window. Failure to derive extra tax metadata leaves the original transaction intact.
+
+## Player names and recovered deployables
+
+Build 3662168, local solo revision 4. The outer personal wallet constructs the EverMark donation panel before
+the ISK journal opens. It puts the current corporation's owner name into a Carbon label. A UTF-8 byte string
+is decoded as cp1252 on this path. `config.GetMultiOwnersEx` and docked owner rows must encode non-ASCII
+player names as Blue Unicode. Keep the existing NPC and ASCII wire conventions. The account service still
+provides native journal and market records. The client reports outer construction and individual tab failures.
+
+In the ship hold a recovered deployable is a singleton. After `List(5)` returns, the icon renderer's
+`uix.GetItemName` asks `cfg.evelocations` for that item ID. A missing row aborts the entire grid.
+Return a location row with no custom name so that the localized type name survives. The lookup is restricted
+to owned singletons in the pilot's own ship cargo or the supported personal storage locations.
+Packaged items do not need this lookup. The lookup never converts, merges or transfers an item.
+
+Regression cases cover player names after Blue encoding and two recovered tractor types. An isolated session
+with a Chinese corporation displayed 100 journal and 100 market entries on the first pages. Four icons appeared
+before any refresh. Moving one unit to the hangar and back and splitting and stacking charges updated the grid.

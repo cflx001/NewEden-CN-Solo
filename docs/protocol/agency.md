@@ -653,3 +653,28 @@ after an **18.15-second** build and a **33.21-second** test invocation. The rela
 
 **Optional maintainer checks.** Open the Warpath card with the host option enabled, warp to Saisio's Abagawa gate and use **Look At**
 on the memorial. Verify the observation clears while the security mission challenge stays on the card.
+
+## Solo global site details
+
+Build 3662168's local HUD calls `dungeonInstanceCacheMgr.GetSoloCombat`, `GetSoloOre` and
+`GetSoloSignatures` only for their corresponding providers. Each system maps to a stable ordered list of
+(slot, dungeon or wormhole type, localized name ID, difficulty, faction ID, strength attribute).
+Strength 1908 selects the type-name lookup. Synthetic negative IDs exist only in the view.
+A preview never creates an encounter, opens a wormhole, changes a scan result or authorizes a warp.
+
+The directory projects the first eligible placement from catalog data and overlays the latest resident row in
+each slot, including cooldowns and visible exits. Real tracker results retain their position and controls.
+Reading the current sensor snapshot avoids a refresh loop caused by asking the tracker to update inside card
+construction. Ice belts, asteroid belts, probe scans and specialist activity trackers keep their own protocols.
+
+## Solo catalog preparation
+
+Build 3662168, local solo revision 4. The three directory RPCs above run after character selection, under
+`GameplaySqlGuard`. During startup `ExplorationCatalogPreparation` primes the normal combat and major-threat
+variants, ore and signal definitions. Their shared geography query is therefore outside gameplay. Keep the
+overlays for live sites and cooldowns in the read path. A failed read returns a page error for known directory
+exceptions and writes a stack trace without closing the connection. No guard is disabled.
+
+`SoloPagesUsePreparedCatalogWithGameplaySqlGuard` exercises the prepared catalog within the gameplay guard.
+The isolated client opened all three groups in one session. The server logs directory row counts and read time
+in `logs/solo-<UTC date>-<PID>.log` beside the executable. Timing excludes wire encoding and rendering.

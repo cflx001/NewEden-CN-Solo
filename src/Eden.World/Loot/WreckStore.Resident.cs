@@ -66,6 +66,20 @@ internal sealed partial class WreckStore
         {
             return JetcanStore.Take(world, catalog, pilotId, shipId, wreckId, itemIds, quantity, now, destinationFlag);
         }
+        if (Eden.World.Flight.PilotCapitalTravelStore.Tractor(world, wreckId) is { } unit)
+        {
+            return Eden.World.Flight.PilotCapitalTravelStore.TakeTractor(
+                world,
+                catalog,
+                pilotId,
+                shipId,
+                unit,
+                itemIds,
+                quantity,
+                destinationFlag,
+                now
+            );
+        }
         if (PlanetaryOrbitStore.Skyhook(world, wreckId) is not null)
         {
             if (world.Pilots.Find(pilotId)?.ActiveShipId != shipId)

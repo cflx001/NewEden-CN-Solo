@@ -4,6 +4,7 @@ using Eden.Gameplay.Inventory;
 using Eden.Gameplay.Targeting;
 using Eden.Gameplay.Tournaments;
 using Eden.Infrastructure.Registration;
+using Eden.Protocol.Development;
 using Eden.Protocol.PilotSessions;
 using Eden.Protocol.Serialization;
 
@@ -25,12 +26,96 @@ internal sealed class TargetingHandler(
     }
 
     private readonly Dictionary<long, PendingLock> _pending = [];
-    private readonly HashSet<long> _locked = [];
+
+    // Retain acquisition order even after an earlier lock is removed.
+    private readonly List<long> _locked = [];
+    internal IReadOnlyList<long> Acquired => _locked;
+    internal long LockSession { get; private set; }
+
     private readonly HashSet<long> _miningLocks = [];
     private readonly HashSet<long> _miningExcludedTargets = [];
     private long[] _targeters = [];
     private long _shipId;
     private long _breakRevision;
+    internal static readonly TimeSpan ResponseRetry = TimeSpan.FromSeconds(5);
+    private readonly HashSet<long> _responseHolds = [];
+    private readonly HashSet<long> _responseScans = [];
+    private int _responseLimit;
+    private long? _lastResponse;
+    private bool _limitAnnounced;
+
+    internal void ConfigureResponse(int limit)
+    {
+        if (limit != _responseLimit)
+        {
+            _responseLimit = limit;
+            _lastResponse = null;
+            _responseHolds.Clear();
+            _limitAnnounced = false;
+        }
+    }
+
+    // Only NPCs with a current, non-silent incoming edge qualify. Never infer hostility from a nearby ship.
+    internal void Respond(PilotCallContext context)
+    {
+        bool ready = _responseLimit > 0 && Combat.AutoFireSession.Ready(context) && context.Flight.CanAcquireTargets;
+        foreach (long id in _responseScans.ToArray())
+        {
+            if (!_pending.ContainsKey(id) && !_locked.Contains(id))
+            {
+                _responseScans.Remove(id);
+            }
+            else if (!ready || !_targeters.Contains(id))
+            {
+                Remove(context, id);
+                _responseScans.Remove(id);
+            }
+        }
+        _responseHolds.IntersectWith(_targeters);
+        if (!ready || _targeters.Length == 0)
+        {
+            _limitAnnounced = false;
+            _lastResponse = null;
+            return;
+        }
+        if (_lastResponse is long last && clock.GetElapsedTime(last) < ResponseRetry)
+        {
+            return;
+        }
+        _lastResponse = clock.GetTimestamp();
+        bool full = false;
+        foreach (long id in _targeters)
+        {
+            if (
+                id == _shipId
+                || _locked.Contains(id)
+                || _pending.ContainsKey(id)
+                || _responseHolds.Contains(id)
+                || !context.Flight.VisibleNpcs.Any(n => n.Id == id && n.Warp is null)
+            )
+            {
+                continue;
+            }
+            if (
+                _locked.Count + _pending.Count >= _responseLimit
+                || Add(context, id) is PilotCallResult.NamedFailure { Name: "TargetingSystemsAlreadyFullyUtilized" }
+            )
+            {
+                full = true;
+                break;
+            }
+            if (_pending.ContainsKey(id))
+            {
+                _responseScans.Add(id);
+                Notify(context, TargetChange.ResponseStarted, id);
+            }
+        }
+        if (full && !_limitAnnounced)
+        {
+            context.Notifications.Add(new DeveloperQuickGuide("自动回应锁定已达上限。有空位时将每 5 秒尝试补锁。"));
+        }
+        _limitAnnounced = full;
+    }
 
     public bool IsLocked(long id) =>
         _locked.Contains(id) && shared.Contains(_shipId, id) && shared.BreakRevision(_shipId) == _breakRevision;
@@ -48,7 +133,11 @@ internal sealed class TargetingHandler(
             {
                 foreach (long id in _pending.Keys.Concat(_locked).Distinct())
                 {
-                    Notify(context, TargetChange.Lost, id);
+                    Notify(
+                        context,
+                        _pending.ContainsKey(id) && _responseScans.Contains(id) ? TargetChange.ResponseCancelled : TargetChange.Lost,
+                        id
+                    );
                 }
                 foreach (long id in _targeters)
                 {
@@ -64,7 +153,11 @@ internal sealed class TargetingHandler(
             // Removing shared edges alone leaves portraits and targeted markers.
             foreach (long id in _pending.Keys.Concat(_locked).Distinct())
             {
-                Notify(context, TargetChange.Lost, id);
+                Notify(
+                    context,
+                    _pending.ContainsKey(id) && _responseScans.Contains(id) ? TargetChange.ResponseCancelled : TargetChange.Lost,
+                    id
+                );
             }
             foreach (long id in _targeters)
             {
@@ -84,6 +177,9 @@ internal sealed class TargetingHandler(
             _miningLocks.Clear();
             _miningExcludedTargets.Clear();
             _targeters = [];
+            _responseScans.Clear();
+            _responseHolds.Clear();
+            _lastResponse = null;
         }
         bool changedShip = _shipId != context.Pilot.ShipId;
         _shipId = context.Pilot.ShipId;
@@ -131,12 +227,22 @@ internal sealed class TargetingHandler(
                 }
                 else if (pending is not null && clock.GetElapsedTime(pending.Started).TotalSeconds >= pending.Seconds)
                 {
+                    // A response can lose its incoming edge on the very tick the scan would finish.
+                    if (_responseScans.Contains(id) && (_responseLimit == 0 || !shared.Contains(id, _shipId)))
+                    {
+                        Remove(context, id);
+                        continue;
+                    }
                     if (!shared.CompletePending(_shipId, id, pending.Silent))
                     {
                         Remove(context, id);
                         continue;
                     }
                     _pending.Remove(id);
+                    if (_locked.Count == 0)
+                    {
+                        LockSession++;
+                    }
                     _locked.Add(id);
                     Notify(context, TargetChange.Added, id);
                     pending.Completion.TrySetResult(new PilotCallResult.Success(new TargetLockReply(true, _locked.Order().ToArray())));
@@ -168,7 +274,11 @@ internal sealed class TargetingHandler(
         scan?.Completion.TrySetResult(CancelledLock());
         bool locked = _locked.Remove(target);
         shared.Remove(_shipId, target);
-        if (notify && (pending || locked))
+        if (pending && _responseScans.Remove(target))
+        {
+            Notify(context, TargetChange.ResponseCancelled, target);
+        }
+        else if (notify && (pending || locked))
         {
             Notify(context, TargetChange.Lost, target);
         }
@@ -306,6 +416,7 @@ internal sealed class TargetingHandler(
         switch (method)
         {
             case "AddTarget" when args is [long target]:
+                _responseScans.Remove(target);
                 var result = Add(context, target);
                 _miningLocks.Remove(target);
                 _miningExcludedTargets.Remove(target);
@@ -341,6 +452,10 @@ internal sealed class TargetingHandler(
 
     private void ExcludeAutoMiningTarget(long id)
     {
+        if (_targeters.Contains(id))
+        {
+            _responseHolds.Add(id);
+        }
         if (_miningLocks.Contains(id))
         {
             _miningExcludedTargets.Add(id);
@@ -387,6 +502,10 @@ internal sealed class TargetingHandler(
         _miningLocks.Clear();
         _miningExcludedTargets.Clear();
         _targeters = [];
+        _responseScans.Clear();
+        _responseHolds.Clear();
+        _lastResponse = null;
+        _limitAnnounced = false;
         _shipId = 0;
     }
 

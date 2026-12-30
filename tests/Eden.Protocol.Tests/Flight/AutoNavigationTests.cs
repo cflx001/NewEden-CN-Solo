@@ -39,6 +39,24 @@ public sealed class AutoNavigationTests
             FlightRequestWire.Read("beyonce", method, args, keywords).Command;
     }
 
+    [Theory]
+    [InlineData("item")]
+    [InlineData("launch")]
+    public void WarpReadsNumericRangesAndRejectsNonNumericValuesBeforeConversion(string subject)
+    {
+        FlightCommand? Read(Dictionary<string, object?>? keywords) =>
+            FlightRequestWire.Read("beyonce", "CmdWarpToStuff", [subject, 42L], keywords).Command;
+
+        Assert.Equal(new FlightCommand.WarpTo(42, 0), Read(null));
+        Assert.Equal(new FlightCommand.WarpTo(42, 0), Read(new() { ["minRange"] = null }));
+        Assert.Equal(new FlightCommand.WarpTo(42, 5000), Read(new() { ["minRange"] = 5000L }));
+        Assert.Equal(new FlightCommand.WarpTo(42, 1250.5), Read(new() { ["minRange"] = 1250.5 }));
+        foreach (object invalid in new object[] { "bad", "5000", false, new byte[] { 1 } })
+        {
+            Assert.Null(Read(new() { ["minRange"] = invalid }));
+        }
+    }
+
     [Fact]
     public void AlignRulesAccelerateAtFullSpeedWithoutWarpAndRejectInvalidPointsWithoutChangingState()
     {

@@ -1,6 +1,7 @@
 using Eden.Data.World.Characters;
 using Eden.Gameplay.Characters;
 using Eden.Infrastructure.Registration;
+using Eden.World.Combat;
 using Eden.World.Runtime.Economy;
 using Eden.World.Skills;
 using Eden.World.Storage;
@@ -18,7 +19,9 @@ internal sealed class PilotCharacterSettingsStore(WorldDatabase database) : IPil
             {
                 CheckPilot(world, pilotId);
                 return world
-                    .Filter<SavedCharacterSetting>(s => s.PilotId == pilotId && s.Key != PilotTrainingStore.RecentSkillPointsKey)
+                    .Filter<SavedCharacterSetting>(s =>
+                        s.PilotId == pilotId && s.Key != PilotTrainingStore.RecentSkillPointsKey && s.Key != PilotAutoFireStore.Setting
+                    )
                     .OrderBy(s => s.Key)
                     .AsEnumerable()
                     .Select(Read)
@@ -91,7 +94,7 @@ internal sealed class PilotCharacterSettingsStore(WorldDatabase database) : IPil
 
     private static void CheckPublicKey(string key)
     {
-        if (key == PilotTrainingStore.RecentSkillPointsKey)
+        if (key == PilotTrainingStore.RecentSkillPointsKey || key == PilotAutoFireStore.Setting)
         {
             throw new InvalidDataException("Choose a client character setting name.");
         }

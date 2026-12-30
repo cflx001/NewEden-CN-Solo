@@ -25,11 +25,48 @@ public sealed class MissileBallparkTests
 
         public IReadOnlyList<MissileContact> List(int systemId) => Current;
 
-        public bool Impacted(long projectileId) => false;
+        internal long? Hit { get; set; }
+
+        public bool Impacted(long projectileId) => projectileId == Hit;
 
         public IReadOnlyList<MissileImpact> TakeImpacts(long pilotId) => [];
 
         public void Cancel(long pilotId, long shipId) { }
+    }
+
+    [Fact]
+    public void GuidedFollowerDoesNotRewindBeforeItsSingleDetonation()
+    {
+        using TestWorld db = new(liveWorld: true);
+        var pilot = db.Store.FindPilot(1000001)! with { Position = SpacePosition.Zero };
+        var first = Contact() with { TargetId = pilot.ShipId, SourceShipId = Contact().TargetId };
+        var second = first with { Id = first.Id + 1 };
+        Missiles missiles = new() { Current = [first, second] };
+        List<DestinyCommand> updates = [];
+        FlightScene scene = new(
+            new(),
+            new TestClock(),
+            [],
+            new(updates.Add),
+            updates.Add,
+            u => updates.Add(u.Command),
+            null,
+            null,
+            null,
+            missiles,
+            null
+        );
+        FlightSceneContext context = new(pilot, true, true, 1);
+        scene.RefreshMissiles(context);
+        updates.Clear();
+        missiles.Current = [first with { Flight = first.Flight with { ElapsedSeconds = 1, Position = new(10, 0, 0) } }, second];
+        scene.RefreshMissiles(context);
+        Assert.Empty(updates);
+        missiles.Hit = first.Id;
+        missiles.Current = [second];
+        scene.RefreshMissiles(context);
+        scene.RefreshMissiles(context);
+        Assert.Equal(new DestinyCommand.RemoveBall(first.Id, true), Assert.Single(updates.OfType<DestinyCommand.RemoveBall>()));
     }
 
     [Theory]

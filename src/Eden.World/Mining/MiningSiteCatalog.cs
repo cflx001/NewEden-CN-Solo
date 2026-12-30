@@ -51,7 +51,8 @@ internal static class MiningSiteCatalog
         CatalogDbContext catalog,
         int systemId,
         int wormholeClass,
-        MiningFamily family
+        MiningFamily family,
+        Dictionary<int, bool>? validation = null
     )
     {
         if (!s_byFamily.Value.TryGetValue(family, out var sites) || catalog.FindSystem(systemId) is not { } system)
@@ -62,6 +63,27 @@ internal static class MiningSiteCatalog
         var band = double.IsFinite(security) && security is >= -1 and <= 1 ? NpcSpawnRules.SecurityBand(security) : (NpcSecurityBand?)null;
         // The normal Empire and null belts are limited to K-space regions before Pochven.
         bool knownSpace = system.RegionId is >= 10000001 and <= 10000069;
+        bool Valid(MiningSiteDefinition site)
+        {
+            if (validation is not null && validation.TryGetValue(site.DungeonId, out bool cached))
+            {
+                return cached;
+            }
+            bool valid = site.Deposits.All(deposit =>
+                catalog.FittingType(deposit.TypeId) is { } type
+                && (
+                    MiningDefinitions.MatchesFamily(family, type.CategoryId, type.GroupId)
+                    || site.DungeonId == PhasedMiningRules.Dungeon
+                        && PhasedMiningRules.IsAsteroid(deposit.TypeId)
+                        && catalog.FittingType(PhasedMiningRules.Prismaticite) is not null
+                )
+            );
+            if (validation is not null)
+            {
+                validation[site.DungeonId] = valid;
+            }
+            return valid;
+        }
         return sites.Where(site =>
             (!site.LowSecurityOnly || band == NpcSecurityBand.Low)
             && (
@@ -70,15 +92,7 @@ internal static class MiningSiteCatalog
                 || site.Regions.Contains(system.RegionId)
                 || knownSpace && MatchesSecurity(site.Distribution, band)
             )
-            && site.Deposits.All(deposit =>
-                catalog.FittingType(deposit.TypeId) is { } type
-                && (
-                    MiningDefinitions.MatchesFamily(family, type.CategoryId, type.GroupId)
-                    || site.DungeonId == PhasedMiningRules.Dungeon
-                        && PhasedMiningRules.IsAsteroid(deposit.TypeId)
-                        && catalog.FittingType(PhasedMiningRules.Prismaticite) is not null
-                )
-            )
+            && Valid(site)
         );
     }
 

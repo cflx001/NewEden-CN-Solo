@@ -284,18 +284,18 @@ internal sealed partial class AreaWeaponStore
             flight.ResolvesAt,
             (position, _) => position.DistanceTo(center) <= bomb.Radius
         );
-        foreach (var disruptor in PilotCapitalTravelStore.MobileDisruptors(world, row.SystemId, now).ToArray())
+        foreach (var mobileTarget in PilotCapitalTravelStore.MobileDamageTargets(world, row.SystemId, now).ToArray())
         {
-            var position = PilotCapitalTravelStore.MobilePosition(disruptor);
-            if (position.DistanceTo(center) <= bomb.Radius + (catalog.RequireItem(disruptor.TypeId).Radius ?? 0))
+            var position = PilotCapitalTravelStore.MobilePosition(mobileTarget);
+            if (position.DistanceTo(center) <= bomb.Radius + (catalog.RequireItem(mobileTarget.TypeId).Radius ?? 0))
             {
-                var attributes = PilotFittingStore.ReadAttributes(catalog, disruptor.TypeId);
+                var attributes = PilotFittingStore.ReadAttributes(catalog, mobileTarget.TypeId);
                 double factor = AreaWeaponRules.SignatureFactor(
                     attributes.GetValueOrDefault(DogmaAttributeId.SignatureRadius),
                     bomb.SignatureResolution
                 );
                 var defense = ShipHealth.DefenseFrom(attributes);
-                PilotCapitalTravelStore.DamageMobile(world, disruptor, defense, bomb.Damage.Scale(factor), now);
+                PilotCapitalTravelStore.DamageMobile(world, mobileTarget, defense, bomb.Damage.Scale(factor), now);
             }
         }
         bool destroyedNpc = false;

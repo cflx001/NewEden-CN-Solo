@@ -315,7 +315,7 @@ internal sealed class FlightScene(
         var added = current.ExceptBy(_missiles.Select(m => m.Id), m => m.Id).ToArray();
         if (added.Length > 0)
         {
-            update(new DestinyCommand.AddBalls(Ballpark.AddMissiles(added, space.Stamp(clock))));
+            update(new DestinyCommand.AddBalls(Ballpark.AddMissiles(added, context.SimulatedStamp)));
             foreach (var missile in added.Where(m => !m.Cosmetic && !m.Flight.Orphaned))
             {
                 update(new DestinyCommand.AttackIndicator(missile.SourceShipId, missile.Id, missile.TargetId, true));
@@ -324,7 +324,9 @@ internal sealed class FlightScene(
         foreach (var missile in current)
         {
             var previous = _missiles.FirstOrDefault(m => m.Id == missile.Id);
-            if (previous is not null && previous.Flight.ElapsedSeconds != missile.Flight.ElapsedSeconds)
+            // Mode 5 already follows the target in Destiny. Reapplying the previous whole-second
+            // server sample to that interpolated ball pulls it backwards just before impact.
+            if (previous is not null && missile.Flight.Orphaned && previous.Flight.ElapsedSeconds != missile.Flight.ElapsedSeconds)
             {
                 var position = missile.Flight.Position;
                 var velocity = missile.Flight.Velocity;
@@ -484,6 +486,83 @@ internal sealed class FlightScene(
         }
     }
 
+    internal static void UpdateTractor(WreckContact? previous, WreckContact? current, Action<DestinyCommand> sendUpdate)
+    {
+        var prior = previous?.Tractor;
+        var pull = current?.Tractor;
+        bool changed = prior?.UnitId != pull?.UnitId;
+        if (changed && prior is not null)
+        {
+            sendUpdate(
+                new DestinyCommand.SpecialEffect(
+                    prior.UnitId,
+                    prior.UnitId,
+                    prior.TypeId,
+                    previous!.Id,
+                    null,
+                    "effects.TractorBeam",
+                    false,
+                    false,
+                    false
+                )
+            );
+        }
+        if (current is null)
+        {
+            return;
+        }
+        long id = current.Id;
+        var p = current.Position;
+        if (pull is null)
+        {
+            if (prior is not null)
+            {
+                sendUpdate(new DestinyCommand.Stop(id));
+                sendUpdate(new DestinyCommand.SetBallVelocity(id, 0, 0, 0));
+                sendUpdate(new DestinyCommand.SetMaxSpeed(id, 0));
+            }
+            if (previous is not null && (prior is not null || previous.Position != p))
+            {
+                sendUpdate(new DestinyCommand.SetBallPosition(id, p.X, p.Y, p.Z));
+            }
+            return;
+        }
+        if (changed)
+        {
+            // FxSequencer treats an omitted duration/repeat as a single trigger. Cover the remaining course plus a tick.
+            double duration = (p.DistanceTo(pull.Destination) / pull.Velocity.Length + 1) * 1000;
+            sendUpdate(
+                new DestinyCommand.TimedSpecialEffect(
+                    pull.UnitId,
+                    pull.UnitId,
+                    pull.TypeId,
+                    id,
+                    null,
+                    "effects.TractorBeam",
+                    false,
+                    true,
+                    true,
+                    duration,
+                    pull.At
+                )
+            );
+        }
+        // Initial snapshots already encode the full Goto ball. A continuous pull needs no position teleports.
+        if (
+            previous is null
+            || !changed && prior!.Destination.DistanceTo(pull.Destination) < 0.01 && prior.Velocity.DistanceTo(pull.Velocity) < 0.01
+        )
+        {
+            return;
+        }
+        var v = pull.Velocity;
+        var end = pull.Destination;
+        sendUpdate(new DestinyCommand.SetMaxSpeed(id, v.Length));
+        sendUpdate(new DestinyCommand.GotoPoint(id, end.X, end.Y, end.Z));
+        sendUpdate(new DestinyCommand.SetSpeedFraction(id, 1));
+        sendUpdate(new DestinyCommand.SetBallVelocity(id, v.X, v.Y, v.Z));
+    }
+
     internal void RefreshWrecks(FlightSceneContext context)
     {
         if (!context.InBallpark)
@@ -493,12 +572,17 @@ internal sealed class FlightScene(
         var current = ReadWrecks(context);
         foreach (var departed in _wrecks.ExceptBy(current.Select(w => w.Id), w => w.Id))
         {
+            UpdateTractor(departed, null, update);
             update(new DestinyCommand.RemoveBall(departed.Id, false));
         }
         var added = current.ExceptBy(_wrecks.Select(w => w.Id), w => w.Id).ToArray();
         if (added.Length > 0)
         {
             update(new DestinyCommand.AddBalls(Ballpark.AddWrecks(added, space.Stamp(clock))));
+            foreach (var item in added)
+            {
+                UpdateTractor(null, item, update);
+            }
         }
         foreach (var wreck in current)
         {
@@ -512,7 +596,7 @@ internal sealed class FlightScene(
                 else
                 {
                     if (
-                        previous with { Orbital = wreck.Orbital } != wreck
+                        previous with { Orbital = wreck.Orbital, Position = wreck.Position, Tractor = wreck.Tractor } != wreck
                         || previous.Orbital?.State != wreck.Orbital?.State
                         || previous.Orbital?.EndsAt != wreck.Orbital?.EndsAt
                     )
@@ -528,10 +612,7 @@ internal sealed class FlightScene(
                     {
                         update(new DestinyCommand.SetBallFree(wreck.Id, !fixedInSpace));
                     }
-                    if (previous.Position != wreck.Position)
-                    {
-                        update(new DestinyCommand.SetBallPosition(wreck.Id, wreck.Position.X, wreck.Position.Y, wreck.Position.Z));
-                    }
+                    UpdateTractor(previous, wreck, update);
                 }
             }
         }
@@ -782,6 +863,7 @@ internal sealed class FlightScene(
             {
                 if (
                     before.Active != after.Active
+                    || before.ExpiresAt != after.ExpiresAt
                     || before.NextDecloakPingAt != after.NextDecloakPingAt
                     || before.InterdictionAnchoring != after.InterdictionAnchoring
                     || before.AnalysisBeacon != after.AnalysisBeacon
@@ -1054,6 +1136,10 @@ internal sealed class FlightScene(
         foreach (var body in visible)
         {
             ReplayAnchoring(body, now);
+        }
+        foreach (var wreck in _wrecks)
+        {
+            UpdateTractor(null, wreck, update);
         }
         Drones.ReplayActivities();
         Npcs.Replay();

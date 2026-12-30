@@ -979,17 +979,19 @@ public sealed class NpcCombatTests
                     {
                         f.Clock.Seconds += 8;
                         using WorldDbContext world = new(f.Db.Path);
-                        world.Add(new NpcAggression { NpcId = f.Npc.Id, TargetShipId = Fixture.ShipId });
-                        world.Add(
-                            new ShipHealthState
-                            {
-                                ShipId = Fixture.ShipId,
-                                ShieldCharge = 0,
-                                ArmorDamage = 125,
-                                StructureDamage = 174,
-                                UpdatedAt = f.Clock.Now,
-                            }
-                        );
+                        // Entering the grid may already have started aggression. Seed the same fatal-hit precondition either way.
+                        var aggression =
+                            world.Set<NpcAggression>().Find(f.Npc.Id) ?? world.Add(new NpcAggression { NpcId = f.Npc.Id }).Entity;
+                        world
+                            .Entry(aggression)
+                            .CurrentValues.SetValues(new NpcAggression { NpcId = f.Npc.Id, TargetShipId = Fixture.ShipId });
+                        var health =
+                            world.Set<ShipHealthState>().Find(Fixture.ShipId)
+                            ?? world.Add(new ShipHealthState { ShipId = Fixture.ShipId }).Entity;
+                        health.ShieldCharge = 0;
+                        health.ArmorDamage = 125;
+                        health.StructureDamage = 174;
+                        health.UpdatedAt = f.Clock.Now;
                         world.SaveChanges();
                     }
                     return input.TryDequeue(out var request) ? Task.FromResult<object?>(request) : throw new EndOfStreamException();

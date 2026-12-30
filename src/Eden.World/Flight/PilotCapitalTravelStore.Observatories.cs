@@ -11,7 +11,11 @@ namespace Eden.World.Flight;
 
 internal sealed partial class PilotCapitalTravelStore
 {
-    public void Advance(long now) => AdvanceObservatories(now, Random.Shared.NextDouble);
+    public void Advance(long now)
+    {
+        AdvanceObservatories(now, Random.Shared.NextDouble);
+        AdvanceTractors(now);
+    }
 
     internal void AdvanceObservatories(long now, Func<double> roll)
     {

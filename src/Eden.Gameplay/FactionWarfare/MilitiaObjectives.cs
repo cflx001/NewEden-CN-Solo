@@ -16,6 +16,7 @@ public sealed record MilitiaDeployment(long ItemId, long ObjectId, InventoryChan
 
 public interface IMilitiaObjectiveDeployment
 {
+    bool IsDeployment(long pilot, long id);
     IReadOnlyList<MilitiaDeployment> Deploy(long pilot, long ship, IReadOnlyList<long> items, long now);
 }
 
@@ -47,6 +48,9 @@ public static class MilitiaObjectiveRules
     public static long Site(long slot, int generation) => slot + generation * (long)SlotsPerGeneration;
 
     public static bool IsSite(long id) => id >= FirstSite && id < FirstSite + 10_000_000_000L;
+
+    public static bool IsDeployment(int type) =>
+        type is >= PropagandaType and < PropagandaType + 4 or >= ListeningType and < ListeningType + 4;
 
     public static MilitiaObjectiveKind? Deployment(int type, MilitiaFaction faction)
     {

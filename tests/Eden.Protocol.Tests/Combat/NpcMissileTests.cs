@@ -410,7 +410,12 @@ public sealed partial class NpcMissileTests
             f.Clock.AdvanceWallTime(TimeSpan.FromSeconds(1));
             handler.Advance(context);
         }
-        Assert.Contains(context.NotificationsBeforeFlight, n => n is DamageMessageNotification);
+        Assert.DoesNotContain(context.NotificationsBeforeFlight, n => n is DamageMessageNotification);
+        Assert.Contains(context.Notifications, n => n is DamageMessageNotification);
+        Assert.Contains(
+            context.Flight.Updates,
+            update => update.Command is DestinyCommand.RemoveBall { Explode: true } hit && hit.Id == missile.Id
+        );
         Assert.Empty(context.Flight.VisibleMissiles);
     }
 

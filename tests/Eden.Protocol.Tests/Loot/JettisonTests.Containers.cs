@@ -120,7 +120,8 @@ public sealed partial class JettisonTests
             {
                 ItemChange(
                     new(stack, StandardCanType, pilot.PilotId, pilot.ShipId, (int)InventoryFlag.Cargo, 2, JetcanRules.GroupId, category),
-                    new() { [InventoryColumn.Quantity] = 3, [InventoryColumn.StackSize] = 3 }
+                    // invCache translates ixStackSize to the old quantity and diagnoses a raw ixQuantity key.
+                    new() { [InventoryColumn.StackSize] = 3 }
                 ),
                 ItemChange(
                     new(

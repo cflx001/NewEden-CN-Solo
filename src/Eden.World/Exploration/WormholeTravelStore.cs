@@ -331,6 +331,23 @@ internal sealed class WormholeTravelStore(WorldDatabase database, SqliteWorld sh
             );
     }
 
+    internal static bool NearEntrance(WorldAction world, CatalogDbContext catalog, int system, SpacePosition point, long now, double range)
+    {
+        foreach (var row in world.Filter<SavedWormholeConnection>(r => r.SourceSystem == system || r.DestinationSystem == system))
+        {
+            bool reverse = row.SourceSystem != system;
+            if (row.ReplaceAt == 0 && (!reverse || row.ExitVisible))
+            {
+                var body = Body(catalog, WormholeCatalog.Read(catalog), row, reverse, now);
+                if (point.DistanceTo(body.Position) < range + body.Radius)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public void Activate(int systemId, long entranceId)
     {
         using CatalogDbContext catalog = new(database.CatalogPath);

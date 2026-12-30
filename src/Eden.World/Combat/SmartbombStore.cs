@@ -236,14 +236,14 @@ internal sealed class SmartbombStore(
         intercepted |= AreaWeaponStore.DamageProjectiles(world, system, module.Damage, now, Near);
         if (world is EconomyTransaction)
         {
-            foreach (var disruptor in PilotCapitalTravelStore.MobileDisruptors(world, system, now).ToArray())
+            foreach (var mobileTarget in PilotCapitalTravelStore.MobileDamageTargets(world, system, now).ToArray())
             {
-                if (!Near(PilotCapitalTravelStore.MobilePosition(disruptor), catalog.RequireItem(disruptor.TypeId).Radius ?? 0))
+                if (!Near(PilotCapitalTravelStore.MobilePosition(mobileTarget), catalog.RequireItem(mobileTarget.TypeId).Radius ?? 0))
                 {
                     continue;
                 }
-                var defense = ShipHealth.DefenseFrom(PilotFittingStore.ReadAttributes(catalog, disruptor.TypeId));
-                var result = PilotCapitalTravelStore.DamageMobile(world, disruptor, defense, module.Damage, now);
+                var defense = ShipHealth.DefenseFrom(PilotFittingStore.ReadAttributes(catalog, mobileTarget.TypeId));
+                var result = PilotCapitalTravelStore.DamageMobile(world, mobileTarget, defense, module.Damage, now);
                 hits.Add(new(result.Health, result.Applied));
             }
         }

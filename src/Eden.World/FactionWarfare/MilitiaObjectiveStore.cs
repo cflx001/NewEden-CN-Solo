@@ -8,6 +8,7 @@ using Eden.Gameplay.Exploration;
 using Eden.Gameplay.FactionWarfare;
 using Eden.Gameplay.Flight;
 using Eden.Gameplay.Inventory;
+using Eden.Gameplay.Structures;
 using Eden.Infrastructure.Registration;
 using Eden.World.Catalog;
 using Eden.World.Characters;
@@ -256,6 +257,12 @@ internal sealed class MilitiaObjectiveStore(WorldDatabase database, NpcProfileCa
         }
     }
 
+    public bool IsDeployment(long pilot, long id) =>
+        LiveWorld.Find(database.Path) is { } live
+        && live.Economy.Inspect(world =>
+            world.Set<OwnedItem>().Find(id) is { } item && item.OwnerId == pilot && MilitiaObjectiveRules.IsDeployment(item.TypeId)
+        );
+
     public IReadOnlyList<MilitiaDeployment> Deploy(long pilotId, long shipId, IReadOnlyList<long> items, long now)
     {
         var live = LiveWorld.Find(database.Path) ?? throw new InvalidDataException("Militia deployment requires a resident world.");
@@ -287,13 +294,16 @@ internal sealed class MilitiaObjectiveStore(WorldDatabase database, NpcProfileCa
         {
             var item = action.Set<OwnedItem>().Find(itemId);
             if (
-                item is not { Quantity: > 0, FlagId: (int)InventoryFlag.Cargo }
+                item is not { Quantity: > 0 }
+                || !StructureRules.IsDeploymentHold(item.FlagId)
                 || item.OwnerId != pilotId
                 || item.LocationId != shipId
                 || MilitiaObjectiveRules.Deployment(item.TypeId, faction) is not { } kind
             )
             {
-                throw new InvalidDataException("Choose a matching militia deployable from your active ship's cargo.");
+                throw new InvalidDataException(
+                    "Choose a matching militia deployable in your active ship's cargo, fleet or infrastructure hold."
+                );
             }
             var position = new SpacePosition(at.X + 1_250, at.Y, at.Z);
             if (

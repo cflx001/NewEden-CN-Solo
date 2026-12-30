@@ -596,7 +596,8 @@ public sealed class PilotServicesTests
     public async Task UnavailableWarpDestinationShowsTextAndLeavesTheShipInPlace()
     {
         using TestWorld world = new(liveWorld: true);
-        var position = new SpacePosition(1_000_000, 0, 0);
+        // Start outside the fixture moon (radius 1,620,000 m) so login collision correction cannot move the ship.
+        var position = new SpacePosition(2_000_000, 0, 0);
         var pilot = world.Store.FindPilot(1000001)!;
         world.Store.SetPosition(pilot.ShipId, position);
         var packets = await ExchangeAsync(
@@ -1103,6 +1104,20 @@ public sealed class PilotServicesTests
 
     private static Task<List<BlueInstance>> ExchangeAsync(string service, string method, object?[] args, long sessionId) =>
         ExchangeAsync(sessionId, Request(service, method, args));
+
+    [Theory]
+    [InlineData("edenAutoFire", "GetEnabled", true)]
+    [InlineData("@ship:123", "ListByFlags", true)]
+    [InlineData("invbroker", "GetItemDescriptor", true)]
+    [InlineData("account", "GetCashBalance", true)]
+    [InlineData("dogmaIM", "Activate", false)]
+    [InlineData("beyonce", "CmdWarpToStuff", false)]
+    [InlineData("@ship:123", "Add", false)]
+    [InlineData("edenAutoFire", "SetEnabled", false)]
+    public void OnlyKnownReadsCanShareAWorldSweep(string service, string method, bool read)
+    {
+        Assert.Equal(read, PilotSessionCalls.PureRead(service, method));
+    }
 
     internal static BlueInstance Request(
         string? service,

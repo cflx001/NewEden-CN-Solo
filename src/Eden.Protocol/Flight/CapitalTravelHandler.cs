@@ -24,7 +24,9 @@ internal sealed partial class CapitalTravelHandler(
     Eden.Protocol.Targeting.TargetingHandler? targeting = null,
     PropulsionHandler? propulsion = null,
     IPlanetaryCustomsOffices? customs = null,
-    Eden.Protocol.Structures.StarbaseTowerHandler? starbases = null
+    Eden.Protocol.Structures.StarbaseTowerHandler? starbases = null,
+    Eden.Protocol.Sovereignty.EntosisHandler? entosis = null,
+    Eden.Protocol.FactionWarfare.MilitiaDeploymentHandler? militia = null
 ) : ISelectedPilotCallHandler, IModuleEffectSource, IDisposable
 {
     internal const string CynoEffectName = "cynosuralGeneration";
@@ -55,8 +57,10 @@ internal sealed partial class CapitalTravelHandler(
                 return Compress(context, args, plain);
             case ("ship", "Drop"):
                 return Drop(context, args, plain);
+            case ("ship", "Scoop" or "ScoopToFleetHangar") when args is [long tractor, ..] && travel.IsTractorUnit(tractor):
+                return ScoopMobile(context, args, plain, tractor, method == "ScoopToFleetHangar", tractor: true);
             case ("ship", "Scoop" or "ScoopToFleetHangar") when args is [long disruptor, ..] && travel.IsMobileDisruptor(disruptor):
-                return ScoopDisruptor(context, args, plain, disruptor, method == "ScoopToFleetHangar");
+                return ScoopMobile(context, args, plain, disruptor, method == "ScoopToFleetHangar", tractor: false);
             case ("ship", "Scoop") when args is [long tower, ..] && starbases?.OwnsId(tower) == true:
                 return plain && args is [long] or [long, string or byte[]]
                     ? starbases.Scoop(context, tower)
@@ -207,7 +211,7 @@ internal sealed partial class CapitalTravelHandler(
                 }
             )
             .ToArray();
-        if (ids.Any(id => id <= 0))
+        if (ids.Length is 0 or > 16 || ids.Any(id => id <= 0) || ids.Distinct().Count() != ids.Length)
         {
             return new PilotCallResult.Failure("Choose one unit from each cargo stack.");
         }
@@ -239,6 +243,22 @@ internal sealed partial class CapitalTravelHandler(
                 InventoryChangesWire.NotifyItemChange(context, gantry.Item, beforeFlight: true);
                 flight.RefreshWrecks();
                 return new BlueMap<long, BlueList<long>>(new Dictionary<long, BlueList<long>> { [item] = new([gantry.OfficeId]) });
+            }
+            // Build 3662168 sends None from both deploy-component menus and the pilot ID on drag.
+            // Keep one owner of ship.Drop so specialized deployments cannot be shadowed by handler order.
+            if (owner is null || Equals(owner, pilot.PilotId) || Equals(owner, (long)pilot.CorpId))
+            {
+                var special =
+                    entosis?.Launch(context, ids.Select(id => new Eden.Gameplay.Drones.DroneStack(id, 1)).ToArray())
+                    ?? militia?.TryLaunch(context, ids, owner as long?);
+                if (special is not null)
+                {
+                    if (special is PilotCallResult.Success)
+                    {
+                        SafeLogoffHandler.Cancel(context, SafeLogoffBlocker.Launching);
+                    }
+                    return special;
+                }
             }
             var deployment = travel.Deploy(pilot.PilotId, pilot.ShipId, ids, flight.Heading, owner as long?);
             if (deployment.Launched.Count != 0)
@@ -283,17 +303,24 @@ internal sealed partial class CapitalTravelHandler(
         }
     }
 
-    private PilotCallResult ScoopDisruptor(PilotCallContext context, object?[] args, bool plain, long id, bool fleet)
+    private PilotCallResult ScoopMobile(PilotCallContext context, object?[] args, bool plain, long id, bool fleet, bool tractor)
     {
-        if (!plain || (args is not [long] && (fleet || args is not [long, string or byte[]])))
+        if (!plain || (args is not [long] && (tractor || fleet || args is not [long, string or byte[]])))
         {
-            return new PilotCallResult.Failure("Choose a deployed mobile warp disruptor to scoop.");
+            return new PilotCallResult.Failure("Choose a deployed mobile object to scoop.");
         }
         try
         {
             CheckpointDisruptorAccess(context);
             var pilot = context.Pilot;
-            var change = travel.ScoopDisruptor(pilot.PilotId, pilot.ShipId, id, fleet ? InventoryFlag.FleetHangar : InventoryFlag.Cargo);
+            var hold = fleet ? InventoryFlag.FleetHangar : InventoryFlag.Cargo;
+            var change = tractor
+                ? travel.ScoopTractor(pilot.PilotId, pilot.ShipId, id, hold)
+                : travel.ScoopDisruptor(pilot.PilotId, pilot.ShipId, id, hold);
+            if (tractor)
+            {
+                context.Flight.RefreshWrecks();
+            }
             InventoryChangesWire.NotifyItemChange(context, change, beforeFlight: true);
             context.Flight.RefreshCynos();
             SafeLogoffHandler.Cancel(context, SafeLogoffBlocker.CargoScooped);
@@ -315,7 +342,7 @@ internal sealed partial class CapitalTravelHandler(
         flight.Checkpoint();
         if (context.ControlledStructureId is not null || !flight.CanTarget || flight.PreparingWarp)
         {
-            throw new InvalidDataException("Use your active ship outside warp to configure or scoop a mobile warp disruptor.");
+            throw new InvalidDataException("Use your active ship outside warp to configure or scoop this deployable.");
         }
     }
 

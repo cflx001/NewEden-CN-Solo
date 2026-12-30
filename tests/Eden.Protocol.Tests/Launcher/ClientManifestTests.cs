@@ -10,6 +10,23 @@ namespace Eden.Protocol.Tests.Launcher;
 public sealed class ClientManifestTests
 {
     [PinnedSkillClientFact]
+    public void SoloHudAcceptsFirstAndRepeatLaunchAndRejectsUnrelatedChanges()
+    {
+        string client = Environment.GetEnvironmentVariable("EDEN_TEST_CLIENT_ROOT")!;
+        byte[] original = File.ReadAllBytes(Path.Combine(client, "tq", "manifest.dat"));
+        byte[] canonical = ClientManifest.ReadOriginalPrefix(original);
+        Assert.Equal(canonical, ClientManifest.ReadSoloPrefix(original));
+        byte[] published = ClientManifest.WithCodeHash(canonical, SoloHudBuild.CodeHash);
+        Assert.Throws<InvalidDataException>(() => ClientManifest.ReadOriginalPrefix(published));
+        Assert.Equal(canonical, ClientManifest.ReadSoloPrefix(published));
+        published[^1] ^= 1;
+        Assert.Throws<InvalidDataException>(() => ClientManifest.ReadSoloPrefix(published));
+        Assert.Throws<InvalidDataException>(() =>
+            ClientManifest.ReadSoloPrefix(ClientManifest.WithCodeHash(canonical, new string('0', 64)))
+        );
+    }
+
+    [PinnedSkillClientFact]
     public void LauncherSignsPinnedManifestWithItsEmbeddedVerificationKey()
     {
         string client = Environment.GetEnvironmentVariable("EDEN_TEST_CLIENT_ROOT")!;

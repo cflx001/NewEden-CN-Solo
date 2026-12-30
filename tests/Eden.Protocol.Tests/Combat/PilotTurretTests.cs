@@ -380,6 +380,82 @@ public sealed class PilotTurretTests
         Assert.IsType<PilotCallResult.Failure>(combat.Call(source, "dogmaIM", "Activate", [f.Module, "targetAttack", VictimShip, 0L]));
     }
 
+    [Theory]
+    [InlineData(.8, ShipSafetyLevel.Full, false, false)]
+    [InlineData(.8, ShipSafetyLevel.Full, true, false)]
+    [InlineData(.8, ShipSafetyLevel.Partial, false, false)]
+    [InlineData(.8, ShipSafetyLevel.Partial, true, true)]
+    [InlineData(.2, ShipSafetyLevel.Full, false, false)]
+    [InlineData(0, ShipSafetyLevel.Full, false, true)]
+    public void AutoFireChecksPlayerSafetyBeforePayingEvenDuringLegalHighSecCombat(
+        double security,
+        ShipSafetyLevel safety,
+        bool war,
+        bool allowed
+    )
+    {
+        using var f = Prepare(security, live: true);
+        var live = LiveWorld.Find(f.Db.Path)!;
+        if (safety != ShipSafetyLevel.Full)
+        {
+            using var setup = live.Economy.Begin();
+            setup.Set<Account>().Find(1000001L)!.CloneGrade = AccountCloneGrade.Omega;
+            setup.Commit();
+        }
+        if (war)
+        {
+            using var world = live.Economy.Begin();
+            world.Add(new SavedMilitiaEnlistment { PilotId = Attacker, DirectFaction = MilitiaFaction.Caldari });
+            world.Add(new SavedMilitiaEnlistment { PilotId = Victim, DirectFaction = MilitiaFaction.Gallente });
+            world.Commit();
+        }
+        f.Db.Services.GetRequiredService<IPilotSafety>().Set(Attacker, safety);
+        using var source = Client(f, 1000001);
+        using var target = Client(f, 1000002);
+        using var scope = f.Db.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        var targeting = services.GetRequiredService<TargetingHandler>();
+        var combat = services.GetRequiredService<CombatHandler>();
+        var auto = services.GetRequiredService<AutoFireHandler>();
+        var hud = services
+            .GetRequiredService<PilotCallRouter>()
+            .Call(source, "edenAutoFire", "SetEnabled", new object?[] { source.Pilot.PilotId, true }, _ => { });
+        Assert.Equal(true, Assert.IsType<PilotCallResult.Success>(hud).Reply.ToBlue());
+        targeting.Call(source, "dogmaIM", "AddTarget", [VictimShip]);
+        f.Clock.Milliseconds += 10000;
+        targeting.Advance(source);
+        Assert.True(targeting.IsLocked(VictimShip));
+        var before = f.Health.Read(Victim, f.Clock.Now);
+        auto.Advance(source);
+        Assert.Equal(allowed, combat.ActiveEffect(source.Pilot, f.Module) is not null);
+        Assert.Equal(allowed, source.NotificationsBeforeFlight.OfType<DamageMessageNotification>().Any());
+        if (allowed && war)
+        {
+            // Switching to green suppresses the next paid repeat even against a militia enemy.
+            services.GetRequiredService<IPilotSafety>().Set(Attacker, ShipSafetyLevel.Full);
+            f.Clock.Milliseconds += 2000;
+            combat.Advance(source);
+            auto.Advance(source);
+            Assert.Null(combat.ActiveEffect(source.Pilot, f.Module));
+            Assert.Single(source.NotificationsBeforeFlight.OfType<DamageMessageNotification>());
+        }
+        if (!allowed)
+        {
+            Assert.Equal(before, f.Health.Read(Victim, f.Clock.Now));
+            Assert.False(services.GetRequiredService<IPilotCrimewatch>().Read(Attacker, SystemId).Timers.Weapons.Running(f.Clock.Now));
+            using (var world = live.Economy.Begin())
+            {
+                Assert.Empty(world.Set<ModuleCooldown>());
+                Assert.Empty(world.Set<ShipEnergy>());
+            }
+            if (war)
+            {
+                // Manual attacks remain legal in the same militia engagement.
+                Assert.True(Fire(f).Applied > 0);
+            }
+        }
+    }
+
     [Fact]
     public void NativeActivationStartsAndRepeatsAgainstALockedPilot()
     {

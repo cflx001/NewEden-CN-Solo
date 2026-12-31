@@ -92,6 +92,11 @@ public sealed class CareerIndustryTests
         Move(f, mission, deposit.Position);
         Assert.True(Mine(f, module, deposit.Id).Extracted > 0);
         long hostile = Assert.Single(Actors(live, mission.Id)).Id;
+        var encounters = f.Services.GetRequiredService<INpcEncounters>();
+        var inbound = Assert.Single(encounters.List(mission.SystemId, f.Clock.Now), n => n.Id == hostile);
+        Assert.NotNull(inbound.Warp);
+        Assert.NotEqual(inbound.Position, inbound.Warp.Destination);
+
         Assert.True(Mine(f, module, deposit.Id).Extracted > 0);
         Assert.Equal(hostile, Assert.Single(Actors(live, mission.Id)).Id);
         Assert.False(f.Missions.Current(MissionFixture.PilotId, agent.Id)!.ObjectiveComplete);
@@ -99,6 +104,10 @@ public sealed class CareerIndustryTests
         f.StopResident();
         using var reopened = ServerServices.Build(new(f.Db.Path), f.Clock, liveWorld: true);
         Assert.Equal(hostile, Assert.Single(Actors(reopened.GetRequiredService<LiveWorld>(), mission.Id)).Id);
+        var resumed = reopened.GetRequiredService<INpcEncounters>();
+        var landed = Assert.Single(resumed.List(mission.SystemId, f.Clock.Now + 30 * TimeSpan.TicksPerSecond), n => n.Id == hostile);
+        Assert.Null(landed.Warp);
+        Assert.Equal(inbound.Warp.Destination, landed.Position);
     }
 
     [Theory]

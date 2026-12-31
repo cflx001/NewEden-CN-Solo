@@ -36,6 +36,15 @@ ignored NuGet XML files.
 
 **Live acceptance.** Not performed; agent client testing is disabled.
 
+## Mission reinforcement arrivals
+
+Build 3662168 already receives timed NPC courses through FlightNpcScene and Ballpark. Triggered mobile hostiles
+use that path with a simulated 180 km approach at 5 AU/s. These values are local defaults. Initial defenders,
+passive actors and stationary emplacements retain their authored deployment. Home stores the landing point and
+MotionAt retains the start time during mission warp. A checkpoint can reconstruct the course without new columns.
+The mining ambush in mission 13848 also requires population cleanup to leave mission actors alone.
+NpcContactMotionTests checks movement and arrival. CareerIndustryTests checks the ambush across a checkpoint.
+
 ## QA mission picker
 
 Build 3662168's `evemissions/client/qa_tools.pyj` calls `agentMgr.GetPlausibleMissionIDs(agentID)` at offset 12 in

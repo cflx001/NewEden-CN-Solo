@@ -97,7 +97,7 @@ internal sealed partial class NpcPopulationSeeder(
         int rookie = NpcEncounterDefinitions.GuristasRookieType;
         var legacy = NpcPopulationMember
             .InSystem(world, systemId)
-            .Where(n => n.Active && (n.TypeId == rookie || n.ExcludedPirate))
+            .Where(n => n.Active && n.AnchorKind != NpcAnchorKind.Mission && (n.TypeId == rookie || n.ExcludedPirate))
             .ToArray();
         var retired = legacy.Where(n => n.ExcludedPirate).Select(n => world.Set<WorldNpc>().Find(n.Id)!).ToArray();
         foreach (var npc in retired)

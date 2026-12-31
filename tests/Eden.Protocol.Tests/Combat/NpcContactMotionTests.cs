@@ -97,6 +97,30 @@ public sealed class NpcContactMotionTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void MissionReinforcementResumesAndLandsOnce()
+    {
+        var npc = CreateNpc();
+        var arrival = LiveSystemMotionRules.MissionArrival(npc.Home, LastMotion);
+        var incoming = npc with
+        {
+            Position = arrival.Origin,
+            MotionAt = LastMotion,
+            AnchorKind = NpcAnchorKind.Mission,
+            Navigation = NpcNavigationState.Warping,
+            Transit = arrival,
+        };
+        var moving = LiveSystemMotionRules.Move(incoming, s_attributes, null, 0, Now, 0, contactsOnly: true);
+        Assert.NotEqual(incoming.Position, moving.Position);
+        Assert.NotEqual(npc.Home, moving.Position);
+        Assert.Equal(arrival, LiveSystemMotionRules.MissionArrival(moving.Home, moving.MotionAt));
+        var landed = LiveSystemMotionRules.Move(moving, s_attributes, null, 0, arrival.ArrivesAt, 0);
+        Assert.Equal(npc.Home, landed.Position);
+        Assert.Null(landed.Transit);
+        Assert.Equal(NpcNavigationState.Idle, landed.Navigation);
+        Assert.Equal(SpacePosition.Zero, landed.Velocity);
+    }
+
     private static LiveCombatNpc CreateNpc()
     {
         HullDefense defense = new(10, 10, 10, 100, DamageVector.None, DamageVector.None, DamageVector.None);

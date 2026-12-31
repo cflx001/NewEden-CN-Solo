@@ -74,12 +74,17 @@ public sealed class CareerExplorerTests
         Assert.True(missions.VisitCareerSite(Pilot, tour.SystemId, tour.Id));
 
         var data = Next(f, tour, station, 14995);
+        var dataTarget = Assert.Single(missions.TrainingSites(Pilot, data.SystemId)).TargetId;
         HackProof(f, data, DataContainer, ExplorationKind.Data);
         var relic = Next(f, data, station, 14993);
+        var relicTarget = Assert.Single(missions.TrainingSites(Pilot, relic.SystemId)).TargetId;
+        Assert.NotEqual(dataTarget, relicTarget);
         HackProof(f, relic, RelicContainer, ExplorationKind.Relic);
         var gas = Next(f, relic, station, 14996);
         var gasSignature = Assert.Single(missions.TrainingSites(Pilot, gas.SystemId));
         Assert.True(gasSignature.IsSignature);
+        Assert.NotEqual(dataTarget, gasSignature.TargetId);
+        Assert.NotEqual(relicTarget, gasSignature.TargetId);
         Resolve(f, gasSignature);
         f.Relocate(gas.SystemId, gasSignature.Position);
         var bookmarks = f.Services.GetRequiredService<IPilotBookmarks>();

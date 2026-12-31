@@ -364,6 +364,24 @@ internal static class MissionCatalog
             }
         }
 
+        if (!rooms.IsEmpty)
+        {
+            // Keep authored interaction points fixed. Move only rocks, in mission-relative coordinates.
+            var scenery = rooms.SelectMany(r => r.Objects).Concat(deposits.Select(d => d.Contact)).ToArray();
+            var rocks = scenery.Where(o => o.CategoryId == AsteroidDefinitions.Category && o.Solid).ToArray();
+            if (rocks.Length > 0)
+            {
+                var positions = MissionSpawnRules.ClearRocks(
+                    rocks,
+                    scenery.Except(rocks),
+                    rooms.SelectMany(r => r.SpawnAnchors.Select(a => a with { Position = r.Position + a.Position }))
+                );
+                StaticSpaceObject Move(StaticSpaceObject o) => positions.TryGetValue(o.Id, out var point) ? o with { Position = point } : o;
+                rooms = [.. rooms.Select(r => r with { Objects = [.. r.Objects.Select(Move)] })];
+                deposits = [.. deposits.Select(d => d with { Contact = Move(d.Contact) })];
+            }
+        }
+
         if (dungeonId.HasValue && cargoType > 0 && (quantity <= 0 || volume <= 0))
         {
             throw new InvalidDataException("Combat retrieval objective has invalid catalog cargo.");

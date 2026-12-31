@@ -446,6 +446,12 @@ internal sealed partial class MissionHandler(
                 double range = Convert.ToDouble(distance);
                 FlightCommand warp = destination.Point is { } point
                     ? new FlightCommand.WarpToPoint(destination.TargetId, point, range)
+                    {
+                        LandingObstacles = missions
+                            .Sites(context.Pilot.SystemId)
+                            .FirstOrDefault(site => site.PilotId == pilotId && site.Id == offer?.Id && site.Position == point)
+                            ?.Objects,
+                    }
                     : new FlightCommand.WarpTo(destination.TargetId, range);
                 if (args[3] is true or 1L)
                 {

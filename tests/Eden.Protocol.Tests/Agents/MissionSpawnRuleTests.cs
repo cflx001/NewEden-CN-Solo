@@ -104,6 +104,19 @@ public sealed class MissionSpawnRuleTests
     }
 
     [Fact]
+    public void RocksClearBuildingsBatteriesAndOtherRocksDeterministically()
+    {
+        StaticSpaceObject building = new(1, 1, 1, 2, 0, SpacePosition.Zero, 3000);
+        StaticSpaceObject rock = new(2, 1, 1, 25, 0, SpacePosition.Zero, 500);
+        MissionSpawnAnchor gun = new(4, new(10000, 0, 0), 0, true, false, 100);
+        StaticSpaceObject[] rocks = [rock, rock with { Id = 3 }, rock with { Id = 5, Position = gun.Position }];
+        var result = MissionSpawnRules.ClearRocks(rocks, [building], [gun]);
+        Assert.Equal(result, MissionSpawnRules.ClearRocks(rocks.Reverse(), [building], [gun]));
+        Assert.All(result.Values, p => Assert.True(p.Length > 3500 && p.DistanceTo(gun.Position) > 500));
+        Assert.True(result[2].DistanceTo(result[3]) > 1000);
+    }
+
+    [Fact]
     public void ClearancePreservesUnobstructedSpawnsFixedBatteriesAndNonsolidScenery()
     {
         MissionSpawnMember[] members = [new(10, 0, 20000, false) { Radius = 100 }, new(100, 1, 20000, true) { Radius = 100 }];

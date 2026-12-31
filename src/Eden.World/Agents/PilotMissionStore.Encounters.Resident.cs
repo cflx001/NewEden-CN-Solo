@@ -464,7 +464,11 @@ internal sealed partial class PilotMissionStore
         bool initial =
             profile.Definition.Waves[wave].Trigger != MissionWaveTrigger.Mining
             && !Enumerable.Range(0, wave).Any(w => profile.WaveRoom(w) == roomId);
-        var obstacles = profile.Rooms.SelectMany(r => r.Objects).Select(o => o with { Position = o.Position - room.Position }).ToArray();
+        var obstacles = profile
+            .Rooms.SelectMany(r => r.Objects)
+            .Concat(profile.Deposits.Select(d => d.Contact))
+            .Select(o => o with { Position = o.Position - room.Position })
+            .ToArray();
         var placements = MissionSpawnRules.Place(initial, spawns.Select(s => s.Member).ToArray(), room.SpawnAnchors, obstacles);
         for (int slot = 0; slot < spawns.Count; slot++)
         {

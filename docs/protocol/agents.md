@@ -2,6 +2,13 @@
 
 [Protocol index](../protocol.md) / [Documentation index](../README.md)
 
+## Mission asteroid clearance
+
+Build 3662168 supplies scenery and scripted mining deposits separately. Keep authored objectives fixed and
+resolve rock positions once in mission coordinates before building room views. Use the same deposit positions
+for NPC placement and pass room obstacles to agent point warps. The collision spheres are approximations of
+visual meshes. MissionSpawnRuleTests covers intersecting rocks, fixed obstacles and order independence.
+
 ## Approaching mission bookmarks
 
 The **Approach** action on an agent mission bookmark uses the bound `GotoLocation(locationType, locationNumber,

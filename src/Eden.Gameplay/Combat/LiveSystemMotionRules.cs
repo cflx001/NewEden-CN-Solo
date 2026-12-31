@@ -14,6 +14,19 @@ public sealed record LiveSystemMotion(
 
 public static class LiveSystemMotionRules
 {
+    // A short final approach within the local grid, in metres and AU/s. These are simulation defaults.
+    private const double MissionApproachDistance = 180_000;
+    private const double MissionWarpSpeed = 5;
+    private const double MissionExitSpeed = 100;
+
+    public static NpcWarpTransit MissionArrival(SpacePosition destination, long startedAt)
+    {
+        var origin = destination + new SpacePosition(0, MissionApproachDistance, 0);
+        var course = new WarpCourse(origin, destination, 0, MissionWarpSpeed, 0);
+        long duration = (long)Math.Ceiling(course.DurationSeconds(MissionExitSpeed)) * TimeSpan.TicksPerSecond;
+        return new(origin, destination, startedAt, checked(startedAt + duration), MissionWarpSpeed);
+    }
+
     public static LiveSystemMotion Advance(
         int stamp,
         long now,
@@ -146,6 +159,24 @@ public static class LiveSystemMotionRules
         if (NpcMotionRules.IsStationary(npc.GroupId, npc.Role))
         {
             return npc with { Velocity = SpacePosition.Zero, Navigation = NpcNavigationState.Idle, MotionAt = now };
+        }
+        if (npc.AnchorKind == NpcAnchorKind.Mission && npc.Transit is { } arrival)
+        {
+            if (now >= arrival.ArrivesAt)
+            {
+                return npc with
+                {
+                    Position = arrival.Destination,
+                    Velocity = SpacePosition.Zero,
+                    Navigation = NpcNavigationState.Idle,
+                    MotionAt = now,
+                    Transit = null,
+                };
+            }
+            // While inbound MotionAt is the persisted launch time. Rebuild from Home after a checkpoint.
+            var course = new WarpCourse(arrival.Origin, arrival.Destination, 0, arrival.Speed, 0);
+            var sample = course.Sample((int)Math.Max(0, (now - arrival.StartedAt) / TimeSpan.TicksPerSecond), MissionExitSpeed);
+            return npc with { Position = sample.Position, Velocity = sample.Velocity };
         }
         if (npc.Transit is { } warp)
         {

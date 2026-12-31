@@ -20,6 +20,11 @@ namespace Eden.World.Agents;
 
 internal sealed partial class PilotMissionStore
 {
+    internal static Eden.Gameplay.Mining.NpcWarpTransit? MissionTransit(WorldNpc npc) =>
+        npc.AnchorKind == NpcAnchorKind.Mission && npc.Navigation == NpcNavigationState.Warping
+            ? LiveSystemMotionRules.MissionArrival(new(npc.HomeX!.Value, npc.HomeY!.Value, npc.HomeZ!.Value), npc.MotionAt)
+            : null;
+
     internal static long MissionNpcDeadline(WorldAction world, WorldNpc npc) =>
         world.Set<SavedMission>().Find(npc.EncounterId - MissionRules.FirstSiteId)
             is { State: MissionState.Accepted, ClosedAt: null } mission
@@ -479,6 +484,14 @@ internal sealed partial class PilotMissionStore
                 checked(MissionRules.FirstNpcId + mission.Id * MissionRules.NpcsPerMission + wave * MissionRules.MembersPerWave + slot)
             );
             var p = new SpacePosition(mission.X, mission.Y, mission.Z) + (room.Position + placements[slot].Position);
+            bool reinforcement = !initial || profile.Definition.Waves[wave].Trigger != MissionWaveTrigger.PreviousWaveCleared;
+            bool inbound =
+                reinforcement
+                && !group.CareerPassive
+                && !spawn.Member.Sentry
+                && !NpcMotionRules.IsStationary(npcProfile.Type.GroupId, NpcRole.Pirate)
+                && npcProfile.Attributes.GetValueOrDefault(DogmaAttributeId.MaxVelocity) > 0;
+            var start = inbound ? LiveSystemMotionRules.MissionArrival(p, now).Origin : p;
             world.Add(
                 new WorldNpc
                 {
@@ -495,9 +508,10 @@ internal sealed partial class PilotMissionStore
                     HomeX = p.X,
                     HomeY = p.Y,
                     HomeZ = p.Z,
-                    X = p.X,
-                    Y = p.Y,
-                    Z = p.Z,
+                    X = start.X,
+                    Y = start.Y,
+                    Z = start.Z,
+                    Navigation = inbound ? NpcNavigationState.Warping : NpcNavigationState.Idle,
                     ShieldCharge = npcProfile.Defense.Shield * (repairTarget ? 0.5 : 1),
                     ArmorDamage = repairTarget ? npcProfile.Defense.Armor * 0.5 : 0,
                     UpdatedAt = now,

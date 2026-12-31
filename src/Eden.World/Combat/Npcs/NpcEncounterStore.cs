@@ -258,6 +258,13 @@ internal sealed class NpcEncounterStore(
         );
         foreach (var npc in npcs)
         {
+            if (PilotMissionStore.MissionTransit(npc) is { } arrival && now >= arrival.ArrivesAt)
+            {
+                (npc.X, npc.Y, npc.Z) = (arrival.Destination.X, arrival.Destination.Y, arrival.Destination.Z);
+                npc.VelocityX = npc.VelocityY = npc.VelocityZ = 0;
+                npc.Navigation = NpcNavigationState.Idle;
+                npc.MotionAt = now;
+            }
             NpcRepairPersistence.Advance(npc, profiles[npc.TypeId].Attributes, now, repairEnergy?.GetValueOrDefault(npc.Id));
             if (NpcMotion.Engaged(npc) && !aggression.ContainsKey(npc.Id))
             {
@@ -325,7 +332,11 @@ internal sealed class NpcEncounterStore(
                                 now,
                                 checked((int)attributes.GetValueOrDefault(DogmaAttributeId.EntityTurretType))
                             ),
-                        (mining.GetValueOrDefault(n.Id)?.Transit(n) ?? CombatAnomalyStore.DrifterTransit(world, n))?.Course(
+                        (
+                            PilotMissionStore.MissionTransit(n)
+                            ?? mining.GetValueOrDefault(n.Id)?.Transit(n)
+                            ?? CombatAnomalyStore.DrifterTransit(world, n)
+                        )?.Course(
                             database.MotionStamps.GetValueOrDefault(systemId),
                             now,
                             new(

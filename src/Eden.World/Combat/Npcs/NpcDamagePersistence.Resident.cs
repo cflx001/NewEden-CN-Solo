@@ -98,7 +98,7 @@ internal static partial class NpcDamagePersistence
             : null;
         NpcRepairPersistence.Advance(npc, attributes, now, repairEnergy);
         HullDamage health = new(
-            ChargedResource.Recharged(
+            ChargedResource.RechargedShield(
                 npc.ShieldCharge,
                 defense.Shield,
                 defense.ShieldRechargeMilliseconds,

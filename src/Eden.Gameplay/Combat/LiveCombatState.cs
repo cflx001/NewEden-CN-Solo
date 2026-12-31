@@ -21,7 +21,7 @@ public sealed record LiveHealth(
     public HullDamage At(long now) =>
         Remaining with
         {
-            Shield = ChargedResource.Recharged(
+            Shield = ChargedResource.RechargedShield(
                 Remaining.Shield,
                 Defense.Shield,
                 Defense.ShieldRechargeMilliseconds,

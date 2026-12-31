@@ -79,7 +79,7 @@ internal sealed partial class LiveCombatRuntime
                         {
                             Remaining = contact.Health.Remaining with
                             {
-                                Shield = Eden.Gameplay.Ships.ChargedResource.Recharged(
+                                Shield = Eden.Gameplay.Ships.ChargedResource.RechargedShield(
                                     contact.Health.Remaining.Shield,
                                     contact.Health.Defense.Shield,
                                     contact.Health.Defense.ShieldRechargeMilliseconds,

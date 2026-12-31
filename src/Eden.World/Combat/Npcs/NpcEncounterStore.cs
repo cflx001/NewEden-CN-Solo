@@ -292,7 +292,7 @@ internal sealed class NpcEncounterStore(
                             n.Id,
                             defense,
                             new(
-                                ChargedResource.Recharged(
+                                ChargedResource.RechargedShield(
                                     n.ShieldCharge,
                                     defense.Shield,
                                     defense.ShieldRechargeMilliseconds,

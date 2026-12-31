@@ -123,6 +123,18 @@ public sealed class CapacitorWarfareRuleTests
         );
     }
 
+    [Fact]
+    public void MissingShieldRechargeKeepsDamageWithoutChangingCapacitorsOrTimedRecharge()
+    {
+        Assert.Equal(370.25, ChargedResource.RechargedShield(370.25, 600, 0, 120000));
+        Assert.Equal(0, ChargedResource.RechargedShield(0, 600, 0, 0));
+        Assert.Equal(600, ChargedResource.RechargedShield(700, 600, 0, 1000));
+        Assert.Equal(600, ChargedResource.Recharged(370, 600, 0, 1000));
+        double recharged = ChargedResource.RechargedShield(370, 600, 10000, 1000);
+        Assert.True(recharged > 370 && recharged < 600);
+        Assert.Equal(ChargedResource.Recharged(370, 600, 10000, 1000), recharged);
+    }
+
     [Theory]
     [InlineData(0, 100)]
     [InlineData(1, 1000)]

@@ -2,6 +2,13 @@
 
 [Protocol index](../protocol.md) / [Documentation index](../README.md)
 
+## Enforcer tower shield persistence
+
+Build 3662168 mission 3151 binds object 933431 to type 64153. Its 600 shield HP have no recharge time
+(attribute 479). Preserve remaining shield across hits and contact reads when the duration is absent.
+EnforcerTowerDestructionReleasesTheRequiredPirateCapsule verifies repeated sub-capacity turret hits,
+tower destruction and the final capsule objective. Capacitor fallback and positive recharge curves are unchanged.
+
 ## Approaching mission bookmarks
 
 The **Approach** action on an agent mission bookmark uses the bound `GotoLocation(locationType, locationNumber,

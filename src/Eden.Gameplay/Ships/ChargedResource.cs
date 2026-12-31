@@ -11,6 +11,13 @@ public static class ChargedResource
     public static double Resize(double value, double oldCapacity, double newCapacity) =>
         oldCapacity > 0 ? Math.Clamp(value / oldCapacity, 0, 1) * newCapacity : 0;
 
+    // Build 3662168 mission structures such as the Guristas Tower (64153) have capacity but no recharge attribute.
+    // Keep the last shield balance across hits and observer reads. Capacitors retain their own fallback.
+    public static double RechargedShield(double charge, double capacity, double rechargeMilliseconds, double elapsedMilliseconds) =>
+        rechargeMilliseconds > 0
+            ? Recharged(charge, capacity, rechargeMilliseconds, elapsedMilliseconds)
+            : Math.Clamp(charge, 0, Math.Max(0, capacity));
+
     public static double Recharged(double charge, double capacity, double rechargeMilliseconds, double elapsedMilliseconds)
     {
         if (capacity <= 0)

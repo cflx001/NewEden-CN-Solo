@@ -90,29 +90,8 @@ public sealed class EnforcerCareerTests
     [Fact]
     public void NonfatalTurretDamageSpawnsTheEnforcerWarehouseReinforcementOnce()
     {
-        using var fixture = Create(
-            previous: 3134,
-            configure: catalog =>
-                catalog.Database.ExecuteSqlRaw(
-                    """
-                    INSERT OR IGNORE INTO DogmaAttribute(Id,Name) VALUES (6,'capacitorNeed'),(14,'hiSlots'),(48,'cpuOutput'),
-                        (11,'powerOutput'),(76,'maxTargetRange');
-                    INSERT OR REPLACE INTO TypeAttribute VALUES (601,14,2),(601,48,125),(601,11,23),(601,76,50000),
-                        (3638,6,0),(3638,51,1000),(3638,54,10000),(3638,64,1),(3638,117,20),
-                        (3638,158,3000),(3638,160,500),(3638,620,40);
-                    """
-                )
-        );
-        fixture.Dock(MissionFixture.StationId);
-        var gun = Assert.Single(
-            fixture.Services.GetRequiredService<IPilotInventory>().List(Pilot, MissionFixture.StationId),
-            item => item.TypeId == (int)CombatWeaponType.CivilianGatlingRailgun
-        );
-        var fitting = fixture.Services.GetRequiredService<IPilotFitting>();
-        fitting.Fit(Pilot, [gun.Id], MissionFixture.StationId, (int)InventoryFlag.AutoFit);
-        fitting.SetOnline(Pilot, fixture.Context.Pilot.ShipId, gun.Id, true);
-        fixture.Dock(EnforcerStation);
-
+        using var fixture = ArmedFixture(3134, 20);
+        long gunId = FitGun(fixture);
         var offer = fixture.Accept(fixture.Request(Enforcer));
         Assert.Equal(3139, offer.MissionId);
         var live = fixture.Services.GetRequiredService<LiveWorld>();
@@ -135,7 +114,7 @@ public sealed class EnforcerCareerTests
 
         void CheckHit()
         {
-            var hit = combat.Fire(Pilot, gun.Id, target.Id, SpacePosition.Zero, fixture.Clock.Now, 0.05, WeaponActivation.Laser);
+            var hit = combat.Fire(Pilot, gunId, target.Id, SpacePosition.Zero, fixture.Clock.Now, 0.05, WeaponActivation.Laser);
             Assert.True(hit.Applied > 0);
             Assert.False(hit.Destroyed);
         }
@@ -144,7 +123,8 @@ public sealed class EnforcerCareerTests
     [Fact]
     public void EnforcerTowerDestructionReleasesTheRequiredPirateCapsule()
     {
-        using var fixture = Create(previous: 13868);
+        using var fixture = ArmedFixture(13868, 200);
+        long gunId = FitGun(fixture);
         var offer = fixture.Accept(fixture.Request(Enforcer));
         Assert.Equal(3151, offer.MissionId);
         var sites = fixture.Missions.Sites(offer.SystemId);
@@ -166,13 +146,59 @@ public sealed class EnforcerCareerTests
             .Economy.Inspect(world =>
                 Assert.Single(world.Filter<SavedMissionStructure>(structure => structure.MissionId == offer.Id)).NpcId
             );
-        fixture.Kill(tower);
+        var encounters = fixture.Services.GetRequiredService<INpcEncounters>();
+        var target = Assert.Single(encounters.List(offer.SystemId, fixture.Clock.Now), n => n.Id == tower);
+        Assert.Equal(600, target.Health.Defense.Shield);
+        Assert.Equal(0, target.Health.Defense.ShieldRechargeMilliseconds);
+        Move(fixture, offer.SystemId, target.Position + new SpacePosition(target.Radius + 1000, 0, 0));
+        var combat = fixture.Services.GetRequiredService<IPilotCombat>();
+        bool destroyed = false;
+        for (int shot = 0; shot < 24 && !destroyed; shot++)
+        {
+            var hit = combat.Fire(Pilot, gunId, tower, SpacePosition.Zero, fixture.Clock.Now, 0.05, WeaponActivation.Laser);
+            Assert.InRange(hit.Applied, 0.001, target.Health.Defense.Shield - 1);
+            destroyed = hit.Destroyed;
+            fixture.Clock.AdvanceWallTime(TimeSpan.FromSeconds(2));
+        }
+        Assert.True(destroyed, "Repeated sub-shield hits must destroy the tower.");
         Assert.False(fixture.Missions.Current(Pilot, Enforcer)!.ObjectiveComplete);
         long capsule = Assert.Single(Wave(fixture, offer.Id, 6));
         string? name = LiveWorld.Find(fixture.Db.Path)!.Economy.Inspect(world => world.Set<WorldNpc>().Find(capsule)!.Name);
         Assert.Equal("Tahamar's Capsule", name);
         fixture.Kill(capsule);
         Assert.True(fixture.Missions.Current(Pilot, Enforcer)!.ObjectiveComplete);
+    }
+
+    private static MissionFixture ArmedFixture(int previous, int damage)
+    {
+        return Create(
+            previous: previous,
+            configure: catalog =>
+                catalog.Database.ExecuteSqlInterpolated(
+                    $"""
+                    INSERT OR IGNORE INTO DogmaAttribute(Id,Name) VALUES (6,'capacitorNeed'),(14,'hiSlots'),(48,'cpuOutput'),
+                        (11,'powerOutput'),(76,'maxTargetRange');
+                    INSERT OR REPLACE INTO TypeAttribute VALUES (601,14,2),(601,48,125),(601,11,23),(601,76,50000),
+                        (3638,6,0),(3638,51,1000),(3638,54,10000),(3638,64,1),(3638,117,{damage}),
+                        (3638,158,3000),(3638,160,500),(3638,620,40);
+                    """
+                )
+        );
+    }
+
+    private static long FitGun(MissionFixture fixture)
+    {
+        fixture.Dock(MissionFixture.StationId);
+        var gun = Assert.Single(
+            fixture.Services.GetRequiredService<IPilotInventory>().List(Pilot, MissionFixture.StationId),
+            item => item.TypeId == (int)CombatWeaponType.CivilianGatlingRailgun
+        );
+        var fitting = fixture.Services.GetRequiredService<IPilotFitting>();
+        fitting.Fit(Pilot, [gun.Id], MissionFixture.StationId, (int)InventoryFlag.AutoFit);
+        fitting.SetOnline(Pilot, fixture.Context.Pilot.ShipId, gun.Id, true);
+        fixture.Dock(EnforcerStation);
+
+        return gun.Id;
     }
 
     private static MissionFixture Create(int previous, Action<CatalogDbContext>? configure = null)

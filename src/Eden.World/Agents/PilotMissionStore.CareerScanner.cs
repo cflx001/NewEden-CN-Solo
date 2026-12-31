@@ -12,7 +12,7 @@ namespace Eden.World.Agents;
 
 internal sealed partial class PilotMissionStore
 {
-    private const long AgentSequenceSize = 1_000_000;
+    private const long MissionSequenceSize = 1_000_000;
 
     private static CombatAnomaly? CareerScanner(
         CatalogDbContext catalog,
@@ -30,7 +30,8 @@ internal sealed partial class PilotMissionStore
         var dungeon = catalog.Require(CatalogData.Client.Dungeons, (long)dungeonId);
         return new(
             MissionRules.FirstSiteId + mission.Id,
-            ScannerTargetIds.FromMissionSequence(mission.AgentId % AgentSequenceSize),
+            // The client retains resolved results by target ID across consecutive missions from the same agent.
+            ScannerTargetIds.FromMissionSequence(mission.Id % MissionSequenceSize),
             mission.SystemId,
             dungeonId,
             checked((int)dungeon.DungeonNameID!.Value),

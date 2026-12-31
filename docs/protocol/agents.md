@@ -2422,6 +2422,9 @@ passed **9/9** in isolation. The build took 18.11s and the tests took 28.63s.
 - The Explorer entry point uses the normal scanner. Data, relic and gas sites require 100% probe resolution. The
   agent tracker supplies the proof and next steps without a warp bookmark that bypasses scanning. The gas pocket
   uses the reusable key; the data and relic proofs require a successful analyzer board.
+  Build 3662168 displayed the previous data result during the relic step when both shared an agent-based target ID.
+  Use the saved mission instance for the scanner ID. The site ID still controls resolution and warp eligibility.
+  `ExplorerChainGatesPrivateProofsAndNativeHackingAcrossCheckpoint` checks distinct data, relic and gas IDs.
 
 Eden authors encounters and triggers for these objectives using the reported roles, catalog objects and native modules.
 Enforcer uses cleared waves to advance part seven. Its scripted antagonist escape, recurring gate damage,
